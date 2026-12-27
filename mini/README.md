@@ -16,3 +16,7 @@ Offline playback with numpy and onnxruntime installed, using the custom characte
     python voice.py attempt/mini.onnx "Сайн байна уу?" demo.wav
 
 Spell numbers and foreign terms in Cyrillic. Tests use synthetic signals and never benchmark voice quality.
+
+## Private releases
+
+After a successful Kaggle run, run publish.py from a separate Python cell via %run with the attempt folder argument and HF_TOKEN attached. Each distinct eligible model creates a private Hub commit and a content-derived tag. Only seven explicitly named artifacts are eligible. Prefer full precision if both variants pass. Run python -m unittest test_mini test_publish with huggingface_hub installed. Never attach a write token to an unreviewed notebook.
