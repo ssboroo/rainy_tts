@@ -10,6 +10,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_inflected_names(self):
+        for raw, spoken in [
+            ("УБ-аас ирлээ.", "улаанбаатараас ирлээ."),
+            ("УБ-д очно.", "улаанбаатарт очно."),
+            ("УБ-т очно.", "улаанбаатарт очно."),
+            ("УБ-ын төвд", "улаанбаатарын төвд"),
+            ("НҮБ-ын тайлан.", "нэгдсэн үндэстний байгууллагын тайлан."),
+            ("НҮБ-аас", "нэгдсэн үндэстний байгууллагаас"),
+            ("МУИС-ийн номын сан", "монгол улсын их сургуулийн номын сан"),
+            ("МУИС-д суралцана.", "монгол улсын их сургуульд суралцана."),
+            ("МУИС-т", "монгол улсын их сургуульд"),
+            ("МУИС-аас", "монгол улсын их сургуулиас"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        self.assertEqual(prepare_speech("АУБ-д"), "ауб-д")
+
     def test_frontend(self):
         for raw, spoken in [
             ("УБ хотод 12 файл байна.", "улаанбаатар хотод арван хоёр файл байна."),
