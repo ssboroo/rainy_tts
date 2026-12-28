@@ -25,6 +25,7 @@ _UNIT = {"кг": "килограмм", "км": "километр", "%": "хув�
 # Only expand plain tokens. Do not reinterpret ranges, IDs or codes as counts.
 _NUMBER = re.compile(
     r"(?<!\S)(?:(?P<clock>(?:[01]?[0-9]|2[0-3]):[0-5][0-9])"
+    r"(?:[ \t\u00a0]+(?P<clock_unit>(?i:цаг(?:т|ийн|аас|тай)?)))?"
     r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
     r"(?: *(?P<unit>кг|км|%))?)(?=[.,!?]?(?:\s|$))"
 )
@@ -45,8 +46,13 @@ def _words(n, count=False):
 def _expand(m):
     if m["clock"]:
         h, minute = map(int, m["clock"].split(":"))
-        return _words(h, True) + " цаг" + (
-            " " + _words(minute, True) + " минут" if minute else "")
+        unit = (m["clock_unit"] or "цаг").lower()
+        hour = _words(h, True)
+        if not minute:
+            return hour + " " + unit
+        minute_unit = {"цаг": "минут", "цагт": "минутад", "цагийн": "минутын",
+                       "цагаас": "минутаас", "цагтай": "минуттай"}[unit]
+        return hour + " цаг " + _words(minute, True) + " " + minute_unit
     # Use attributive forms before a following noun, but not at sentence end.
     count = bool(m["unit"] or re.match(r"\s+[А-Яа-яӨөҮүЁё]", m.string[m.end():]))
     if m["decimal"] is None:

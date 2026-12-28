@@ -28,6 +28,17 @@ class TestPreview(unittest.TestCase):
                 self.assertEqual(prepare_speech(raw), spoken)
                 self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
 
+    def test_explicit_clock_unit(self):
+        for raw, spoken in [
+            ("13:00 цагт эхэлнэ.", "арван гурван цагт эхэлнэ."),
+            ("Одоо 09:05 цаг.", "одоо есөн цаг таван минут."),
+            ("17:30 ЦАГТ", "арван долоон цаг гучин минутад"),
+            ("08:00\u00a0цаг", "найман цаг"),
+            ("12:00 цагийн мэдээ", "арван хоёр цагийн мэдээ"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+
     def test_ambiguous(self):
         for text in ("09:71", "25:20", "012", "1234", "1 000", "3-5", "1.2.3",
                      "файл2", "24/7", "15.35%", "-2", "3,5 кг"):
