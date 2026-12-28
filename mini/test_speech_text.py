@@ -1,0 +1,62 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+import numpy as np
+
+from speech_text import prepare_speech, check_render, render
+from voice import RATE, ids, normalize
+
+
+class TestPreview(unittest.TestCase):
+    def test_frontend(self):
+        for raw, spoken in [
+            ("УБ хотод 12 файл байна.", "улаанбаатар хотод арван хоёр файл байна."),
+            ("Хурлын цаг 09:05.", "хурлын цаг есөн цаг таван минут."),
+            ("Нийт 25%.", "нийт хорин таван хувь."),
+            ("МУИС", "монгол улсын их сургууль"),
+            ("Өнөөдөр 3 зураг нээлээ.", "өнөөдөр гурван зураг нээлээ."),
+            ("НҮБ", "нэгдсэн үндэстний байгууллага"),
+            ("Жишээ нь 1.5 кг.", "жишээ нь нэг бүхэл аравны таван килограмм."),
+            ("100 км", "зуун километр"),
+            ("13:00", "арван гурван цаг"),
+            ("Хариу 214.", "хариу хоёр зуун арван дөрөв."),
+            ("Нүд, үүл, ёс.", "нүд, үүл, ёс."),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+
+    def test_ambiguous(self):
+        for text in ("09:71", "25:20", "012", "1234", "1 000", "3-5", "1.2.3",
+                     "файл2", "24/7", "15.35%", "-2", "3,5 кг"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                prepare_speech(text)
+        with self.assertRaises(ValueError):
+            normalize("12")
+
+    def test_buzz(self):
+        rng = np.random.default_rng(133)
+        tone = np.tile(rng.normal(0, .03, 256), 90)
+        with self.assertRaisesRegex(ValueError, "Repeated"):
+            check_render(tone - .04 + rng.normal(0, .002, tone.size))
+        nonperiodic = rng.normal(0, .02, RATE)
+        self.assertLess(check_render(nonperiodic), .1)
+        with self.assertRaises(ValueError):
+            check_render(np.zeros(RATE))
+
+    def test_output_guard(self):
+        engine = Mock()
+        engine.run.return_value = [np.tile(np.sin(np.arange(256)) * .08, 60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "out.wav"
+            with self.assertRaisesRegex(ValueError, "Repeated"):
+                render(engine, "Таван ном.", dst)
+            self.assertFalse(dst.exists())
+            engine.run.return_value = [np.random.default_rng(7).normal(0, .02, RATE)]
+            self.assertEqual(render(engine, "5 ном.", dst)["seconds"], 1)
+            before = dst.read_bytes()
+            with self.assertRaises(FileExistsError):
+                render(engine, "Тав.", dst)
+            self.assertEqual(dst.read_bytes(), before)

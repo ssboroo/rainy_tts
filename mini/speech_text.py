@@ -1,0 +1,102 @@
+"""Offline inference preflight for short Mongolian prompts, independent of training."""
+import json
+import re
+import sys
+import tempfile
+import unicodedata
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from voice import RATE, check, normalize, session, synth
+
+
+_FINAL = "тэг нэг хоёр гурав дөрөв тав зургаа долоо найм ес".split()
+_COUNT = "тэг нэг хоёр гурван дөрвөн таван зургаан долоон найман есөн".split()
+_TENS = "тэг арав хорь гуч дөч тавь жар дал ная ер".split()
+_LINK = "тэг арван хорин гучин дөчин тавин жаран далан наян ерэн".split()
+_NAMES = {
+    "УБ": "Улаанбаатар",
+    "НҮБ": "Нэгдсэн Үндэстний Байгууллага",
+    "МУИС": "Монгол Улсын Их Сургууль",
+}
+_UNIT = {"кг": "килограмм", "км": "километр", "%": "хувь"}
+# Only expand plain tokens. Do not reinterpret ranges, IDs or codes as counts.
+_NUMBER = re.compile(
+    r"(?<!\S)(?:(?P<clock>(?:[01]?[0-9]|2[0-3]):[0-5][0-9])"
+    r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
+    r"(?: *(?P<unit>кг|км|%))?)(?=[.,!?]?(?:\s|$))"
+)
+
+
+def _words(n, count=False):
+    if n < 10:
+        return (_COUNT if count else _FINAL)[n]
+    if n < 100:
+        q, r = divmod(n, 10)
+        tens = (_LINK if r or count else _TENS)[q]
+        return tens + (" " + _words(r, count) if r else "")
+    q, r = divmod(n, 100)
+    prefix = (_COUNT[q] + " " if q > 1 else "") + ("зуун" if r or count else "зуу")
+    return prefix + (" " + _words(r, count) if r else "")
+
+
+def _expand(m):
+    if m["clock"]:
+        h, minute = map(int, m["clock"].split(":"))
+        return _words(h, True) + " цаг" + (
+            " " + _words(minute, True) + " минут" if minute else "")
+    # Use attributive forms before a following noun, but not at sentence end.
+    count = bool(m["unit"] or re.match(r"\s+[А-Яа-яӨөҮүЁё]", m.string[m.end():]))
+    if m["decimal"] is None:
+        result = _words(int(m["number"]), count)
+    else:
+        result = (_words(int(m["number"]), True) + " бүхэл аравны "
+                  + _words(int(m["decimal"]), count))
+    return result + (" " + _UNIT[m["unit"]] if m["unit"] else "")
+
+
+def prepare_speech(text):
+    text = unicodedata.normalize("NFC", text)
+    for short, long in _NAMES.items():
+        text = re.sub(r"(?<!\S)" + short + r"(?=[.,!?]?(?:\s|$))", long, text)
+    # Spaces between groups of digits can represent thousands or an identifier.
+    if re.search(r"\d\s+\d", text):
+        raise ValueError("Spell out grouped digits")
+    return normalize(_NUMBER.sub(_expand, text))
+
+
+def check_render(samples, hop=256):
+    """Reject a waveform that repeats nearly unchanged over the entire utterance."""
+    x = np.asarray(samples, dtype=np.float64)
+    if x.ndim != 1 or not 0 < hop <= x.size // 8:
+        raise ValueError("Expected mono samples and a valid frame hop")
+    check(x)
+    x = x - x.mean()
+    a, b = x[hop:], x[:-hop]
+    energy = np.sum(a*a) + np.sum(b*b)
+    similarity = 2 * np.sum(a*b) / energy
+    if similarity >= .98:
+        raise ValueError("Repeated waveform across frames; check speech by ear")
+    return float(similarity)
+
+
+def render(engine, text, output):
+    """Keep a failed preview from overwriting a good file."""
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "preview.wav"
+        result = synth(engine, prepare_speech(text), wav)
+        with wave.open(str(wav), "rb") as src:
+            if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (1, 2, RATE):
+                raise ValueError("Unexpected audio format")
+            signal = np.frombuffer(src.readframes(src.getnframes()), "<i2") / 32768.
+        result["frame_similarity"] = check_render(signal)
+        with Path(output).open("xb") as dst:
+            dst.write(wav.read_bytes())
+        return result
+
+
+if __name__ == "__main__":
+    model, text, output = sys.argv[1:]
+    print(json.dumps(render(session(model), text, output)))
