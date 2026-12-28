@@ -6,8 +6,6 @@ import sys
 from pathlib import Path
 from huggingface_hub import HfApi, CommitOperationAdd
 
-REPO = "boroo1212/RAINY-Voice-Mini-50M"
-
 def bundle(root):
     src = json.loads((root/"source.json").read_text())
     report = json.loads((root/"report.json").read_text())
@@ -59,19 +57,36 @@ Install numpy and onnxruntime. Spell out numbers and use the bundled frontend.
              "model.onnx.json":(root/"mini.onnx.json").read_bytes()}
     return "mini-"+digest[:20], files
 
-def publish(api,root):
-    tag,files = bundle(root)
-    info = api.model_info(REPO)
-    if info.private is not True:
-        raise RuntimeError("Private repository required")
-    if tag in {r.name for r in api.list_repo_refs(REPO).tags}:
-        return tag
-    ops = [CommitOperationAdd(path_in_repo=k,path_or_fileobj=v) for k,v in files.items()]
-    commit = api.create_commit(repo_id=REPO,operations=ops,commit_message=tag,parent_commit=info.sha)
-    api.create_tag(REPO,tag=tag,revision=commit.oid)
-    return tag
+def publish(api, root, prefix):
+    """A content-specific private repository. Never update an existing model."""
+    import re
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+", prefix):
+        raise ValueError("Expected owner/name")
+    owner = prefix.split("/")[0]
+    if api.whoami()["name"] != owner:
+        raise RuntimeError("Unexpected account")
+    tag, files = bundle(root)
+    repo = prefix + "-" + tag.split("-")[-1]
+    # A name conflict, request timeout or partial upload must stop this job.
+    api.create_repo(repo_id=repo, private=True, repo_type="model", exist_ok=False)
+    info = api.model_info(repo)
+    if info.private is not True or any(f.rfilename != ".gitattributes" for f in info.siblings):
+        raise RuntimeError("Expected a new private repository")
+    ops = [CommitOperationAdd(path_in_repo=k, path_or_fileobj=v) for k,v in files.items()]
+    commit = api.create_commit(repo_id=repo, operations=ops, commit_message=tag, parent_commit=info.sha)
+    uploaded = api.model_info(repo)
+    if uploaded.private is not True or uploaded.sha != commit.oid:
+        raise RuntimeError("Unexpected remote revision or visibility")
+    for name, expected in files.items():
+        path = api.hf_hub_download(repo, name, revision=commit.oid, force_download=True)
+        if Path(path).read_bytes() != expected:
+            raise RuntimeError("Remote file mismatch: " + name)
+    api.create_tag(repo, tag=tag, revision=commit.oid)
+    if not any(t.name == tag and t.target_commit == commit.oid for t in api.list_repo_refs(repo).tags):
+        raise RuntimeError("Unverified release tag")
+    return repo, tag
 
 if __name__=="__main__":
     from kaggle_secrets import UserSecretsClient
     api=HfApi(token=UserSecretsClient().get_secret("HF_TOKEN"))
-    print(REPO,publish(api,Path(sys.argv[1])))
+    print(publish(api, Path(sys.argv[1]), sys.argv[2]))

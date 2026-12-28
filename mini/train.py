@@ -1,4 +1,5 @@
 """Run from the mini directory. No credentials or remote writes."""
+import hashlib
 import io
 import os
 import subprocess
@@ -13,6 +14,28 @@ CREDIT = "Google FLEURS mn_mn via https://huggingface.co/datasets/btsee/fleurs-m
 PROMPTS = ["Өглөөний мэнд.", "Өнөөдөр Улаанбаатарт цаг агаар ямар байна вэ?", "Таны хүссэн файлыг хадгаллаа."]
 LIMIT = 50_000_000
 
+def condition_audio(x, duration):
+    """Reject bad alignment metadata and level voiced clips without clipping peaks."""
+    check(x)
+    if not 2 <= x.size / RATE <= 12 or abs(x.size / RATE - duration) > .25:
+        raise ValueError("duration mismatch")
+    x = x - x.mean()
+    # Retain a short margin around speech, even for quiet starts and ends.
+    frame = RATE // 50
+    power = np.add.reduceat(x*x, np.arange(0, x.size, frame)) / frame
+    active = np.flatnonzero(power > max(1e-6, power.max() * 1e-4))
+    if len(active) < 25:
+        raise ValueError("too little speech")
+    start = max(0, (active[0] - 8) * frame)
+    end = (active[-1] + 11) * frame
+    x = x[start:end]
+    if x.size < RATE:
+        raise ValueError("short after trimming")
+    gain = min(.08 / np.sqrt(np.mean(x*x)), .94 / np.abs(x).max(), 4.)
+    y = x * gain
+    check(y)
+    return y
+
 def prepare(rows, root, count):
     import soundfile as sf
     from scipy.signal import resample_poly
@@ -20,10 +43,13 @@ def prepare(rows, root, count):
     audio.mkdir(parents=True,exist_ok=True)
     lines, seen, seconds = [], set(PROMPTS), 0
     seen = {normalize(t) for t in seen}
+    audio_seen = set()
     for row in rows:
-        if row["cer"]>.06 or row["snr_db"]<20 or not 2<=row["duration_s"]<=12:
-            continue
         try:
+            cer, snr, duration = (float(row[k]) for k in ("cer","snr_db","duration_s"))
+            if not (np.isfinite([cer,snr,duration]).all() and 0<=cer<=.06
+                    and snr>=20 and 2<=duration<=12):
+                continue
             t = normalize(row["text"])
             if t in seen or not 5<=len(t)<=160:
                 continue
@@ -31,13 +57,17 @@ def prepare(rows, root, count):
             if x.ndim!=1:
                 continue
             x = resample_poly(x,RATE,sr)
-            check(x)
-        except (ValueError, sf.LibsndfileError):
+            digest = hashlib.sha256(x.tobytes()).digest()
+            if digest in audio_seen:
+                continue
+            x = condition_audio(x, duration)
+        except (ValueError, TypeError, sf.LibsndfileError):
             continue
         filename = f"{len(lines):06}.wav"
         save(audio/filename,x)
         lines.append(filename+"|"+t+"|"+" ".join(map(str,ids(t))))
         seen.add(t)
+        audio_seen.add(digest)
         seconds += x.size/RATE
         if len(lines)>=count:
             break
@@ -88,7 +118,10 @@ def evaluate(root):
 if __name__=="__main__":
     from datasets import load_dataset, Audio
     from huggingface_hub import dataset_info
-    data = dataset_info(SOURCE)
+    revision = os.environ.get("DATA_REVISION")
+    data = dataset_info(SOURCE, revision=revision)
+    if revision and data.sha != revision:
+        raise RuntimeError("Unexpected dataset revision")
     if data.card_data.get("license")!="cc-by-4.0":
         raise RuntimeError("Review data license before training")
     ds = load_dataset(SOURCE, revision=data.sha, split="train", streaming=True).cast_column("audio",Audio(decode=False))
@@ -96,7 +129,10 @@ if __name__=="__main__":
     root.mkdir(exist_ok=False)
     stats = prepare(ds,root,int(os.getenv("CLIPS","512")))
     stats["revision"] = data.sha
+    if stats["clips"] < int(os.getenv("MIN_CLIPS","32")):
+        raise RuntimeError("Insufficient valid audio")
+    stats["epochs"] = int(os.getenv("EPOCHS","10"))
     print(stats,flush=True)
     (root/"source.json").write_text(json.dumps(stats,indent=2))
-    fit(root,int(os.getenv("EPOCHS","10")))
+    fit(root,stats["epochs"])
     evaluate(root)
