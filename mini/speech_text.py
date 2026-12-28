@@ -33,13 +33,21 @@ _NAMES = {
     "МУИС-т": "Монгол Улсын Их Сургуульд",
     "МУИС-аас": "Монгол Улсын Их Сургуулиас",
 }
-_UNIT = {"кг": "килограмм", "км": "километр", "%": "хувь"}
+_UNIT = {
+    "кг": "килограмм", "км": "километр", "%": "хувь",
+    "%-д": "хувьд", "%-иар": "хувиар", "%-ийн": "хувийн", "%-аас": "хувиас",
+    # Match byte units case-sensitively to avoid confusing bytes with bits.
+    "КБ": "килобайт", "KB": "килобайт",
+    "МБ": "мегабайт", "MB": "мегабайт",
+    "ГБ": "гигабайт", "GB": "гигабайт",
+}
+_UNIT_PATTERN = "|".join(map(re.escape, sorted(_UNIT, key=len, reverse=True)))
 # Only expand plain tokens. Do not reinterpret ranges, IDs or codes as counts.
 _NUMBER = re.compile(
     r"(?<!\S)(?:(?P<clock>(?:[01]?[0-9]|2[0-3]):[0-5][0-9])"
     r"(?:[ \t\u00a0]+(?P<clock_unit>(?i:цаг(?:т|ийн|аас|тай)?)))?"
     r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
-    r"(?: *(?P<unit>кг|км|%))?)(?=[.,!?]?(?:\s|$))"
+    rf"(?:[ \t\u00a0]*(?P<unit>{_UNIT_PATTERN}))?)(?=[.,!?]?(?:\s|$))"
 )
 
 

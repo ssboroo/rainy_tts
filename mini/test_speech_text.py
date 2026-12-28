@@ -10,6 +10,29 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_display_units(self):
+        for raw, spoken in [
+            ("Дууны түвшинг 37%-д тохирууллаа.", "дууны түвшинг гучин долоон хувьд тохирууллаа."),
+            ("20%-иар нэмэгдлээ.", "хорин хувиар нэмэгдлээ."),
+            ("5%-ийн зөрүү", "таван хувийн зөрүү"),
+            ("10 %-аас", "арван хувиас"),
+            ("Файл 2.5 МБ байна.", "файл хоёр бүхэл аравны таван мегабайт байна."),
+            ("16GB", "арван зургаан гигабайт"),
+            ("4\u00a0КБ", "дөрвөн килобайт"),
+            ("12 MB", "арван хоёр мегабайт"),
+            ("8 ГБ", "найман гигабайт"),
+            ("3 KB", "гурван килобайт"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+
+    def test_unit_boundaries(self):
+        for text in ("1.2.3MB", "2 Mb", "3 MB/s", "5%-биш", "5%6", "10MBps"):
+            with self.subTest(raw=text), self.assertRaises(ValueError):
+                prepare_speech(text)
+        self.assertEqual(prepare_speech("МБ"), "мб")
+
     def test_inflected_names(self):
         for raw, spoken in [
             ("УБ-аас ирлээ.", "улаанбаатараас ирлээ."),
