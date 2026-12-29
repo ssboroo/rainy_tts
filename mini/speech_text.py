@@ -47,17 +47,23 @@ _LETTERS = dict(zip(
     "abcdefghijklmnopqrstuvwxyz",
     "эй би си ди ий эф жи эйч ай жэй кэй эл эм эн оу пи кью ар эс ти юү ви даблью экс уай зэд".split(),
 ))
+_KEYS = {
+    **_LETTERS, "pause": "пауз", "tab": "таб", "enter": "энтер",
+    "esc": "эскейп", "escape": "эскейп", "space": "зай",
+    "del": "дилит", "delete": "дилит",
+}
 _SHORTCUT = re.compile(
-    r"(?<!\S)(?P<paren>\()?(?P<keys>(?ai:(?:(?:ctrl|shift|alt|win)\+){1,4}[a-z]))"
+    r"(?<!\S)(?P<paren>\()?(?P<keys>(?ai:(?:(?:ctrl|shift|alt|win)"
+    r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4}(?:" + "|".join(_KEYS) + r")))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
 )
 
 
 def _speak_shortcut(match):
-    *modifiers, letter = match["keys"].lower().split("+")
+    *modifiers, key = (part.strip() for part in match["keys"].lower().split("+"))
     if len(set(modifiers)) != len(modifiers):
         raise ValueError("Repeated modifier")
-    names = [_MODIFIERS[key] for key in modifiers] + [_LETTERS[letter]]
+    names = [_MODIFIERS[mod] for mod in modifiers] + [_KEYS[key]]
     return " нэмэх ".join(names)
 
 

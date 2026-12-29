@@ -10,6 +10,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_named_keys_and_horizontal_spacing(self):
+        for raw, spoken in [
+            ("Товч (Alt+Pause).", "товч альт нэмэх пауз."),
+            ("Ctrl + Shift + A", "контрол нэмэх шифт нэмэх эй"),
+            ("Alt\u00a0+\tTab", "альт нэмэх таб"),
+            ("Shift+ENTER", "шифт нэмэх энтер"),
+            ("Ctrl+Esc, Alt+Escape", "контрол нэмэх эскейп, альт нэмэх эскейп"),
+            ("Ctrl+Space", "контрол нэмэх зай"),
+            ("Ctrl+Del, Shift+Delete", "контрол нэмэх дилит, шифт нэмэх дилит"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for raw in ("Ctrl + CTRL+Tab", "Alt+\nTab", "Alt+Tablet", "Ctrl+Pаuse",
+                    "Shift+Enter+X", "Ctrl + + C", "(Alt+Tab", "Pause"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_spoken_shortcuts(self):
         for raw, spoken in [
             ("Хуулах (Ctrl+C)", "хуулах контрол нэмэх си"),
