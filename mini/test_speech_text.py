@@ -231,6 +231,29 @@ class TestPreview(unittest.TestCase):
                 with self.subTest(start=start, peak=peak), self.assertRaisesRegex(ValueError, "clipped"):
                     check_render(signal)
 
+    def test_preview_pace(self):
+        engine = Mock()
+        engine.run.return_value = [np.random.default_rng(17).normal(0, .02, RATE * 2)]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, options in enumerate(({"length_scale": 1.5}, {}, {"length_scale": .5})):
+                scale = options.get("length_scale", 1.)
+                result = render(engine, "5 ном.", Path(tmp) / f"{i}.wav", **options)
+                inputs = engine.run.call_args.args[1]
+                np.testing.assert_array_equal(inputs["scales"], np.array([.5, scale, .4], np.float32))
+                np.testing.assert_array_equal(inputs["input"], [ids("таван ном.")])
+                self.assertEqual(result["chars_per_second"], len("таван ном.") / 2)
+                self.assertEqual(result["length_scale"], scale)
+
+    def test_invalid_pace_before_inference(self):
+        engine = Mock()
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "preview.wav"
+            for scale in (False, True, None, "1", .49, 2.01, float("nan"), float("inf")):
+                with self.subTest(scale=scale), self.assertRaises(ValueError):
+                    render(engine, "Тав.", dst, length_scale=scale)
+            engine.run.assert_not_called()
+            self.assertFalse(dst.exists())
+
     def test_output_guard(self):
         engine = Mock()
         engine.run.return_value = [np.tile(np.sin(np.arange(256)) * .08, 60)]

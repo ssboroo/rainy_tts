@@ -1,7 +1,6 @@
 """Offline inference preflight for short Mongolian prompts, independent of training."""
 import json
 import re
-import sys
 import tempfile
 import unicodedata
 import wave
@@ -171,21 +170,52 @@ def check_render(samples, hop=256):
     return float(similarity)
 
 
-def render(engine, text, output):
+class _PreviewPace:
+    """Adjust only the duration input, including for older standalone runtimes."""
+
+    def __init__(self, engine, length_scale):
+        if type(length_scale) not in (int, float) or not .5 <= length_scale <= 2:
+            raise ValueError("Expected a preview length scale between 0.5 and 2")
+        self.engine = engine
+        self.length_scale = length_scale
+
+    def run(self, outputs, inputs):
+        # Piper passes noise, duration and duration noise in a single tensor.
+        scales = inputs["scales"].copy()
+        scales[1] = self.length_scale
+        return self.engine.run(outputs, {**inputs, "scales": scales})
+
+
+def render(engine, text, output, *, length_scale=1.0):
     """Keep a failed preview from overwriting a good file."""
+    spoken = prepare_speech(text)
+    preview = _PreviewPace(engine, length_scale)
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "preview.wav"
-        result = synth(engine, prepare_speech(text), wav)
+        result = synth(preview, spoken, wav)
         with wave.open(str(wav), "rb") as src:
             if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (1, 2, RATE):
                 raise ValueError("Unexpected audio format")
             signal = np.frombuffer(src.readframes(src.getnframes()), "<i2") / 32768.
         result["frame_similarity"] = check_render(signal)
+        # Include spaces and punctuation after expansion. This is a pace
+        # diagnostic, not evidence that the words were actually spoken.
+        result["chars_per_second"] = len(spoken) * RATE / signal.size
+        result["length_scale"] = length_scale
         with Path(output).open("xb") as dst:
             dst.write(wav.read_bytes())
         return result
 
 
 if __name__ == "__main__":
-    model, text, output = sys.argv[1:]
-    print(json.dumps(render(session(model), text, output)))
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model")
+    parser.add_argument("text")
+    parser.add_argument("output")
+    parser.add_argument("--length-scale", type=float, default=1.0,
+                        help="Duration multiplier for preview (0.5 to 2, higher is slower)")
+    args = parser.parse_args()
+    print(json.dumps(render(session(args.model), args.text, args.output,
+                            length_scale=args.length_scale)))
