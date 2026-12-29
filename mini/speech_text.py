@@ -52,9 +52,11 @@ _KEYS = {
     "esc": "эскейп", "escape": "эскейп", "space": "зай",
     "del": "дилит", "delete": "дилит",
 }
+_FUNCTION_KEY = r"f(?:[1-9]|1[0-9]|2[0-4])"
 _SHORTCUT = re.compile(
     r"(?<!\S)(?P<paren>\()?(?P<keys>(?ai:(?:(?:ctrl|shift|alt|win)"
-    r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4}(?:" + "|".join(_KEYS) + r")))"
+    r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4}(?:" + "|".join(_KEYS)
+    + "|" + _FUNCTION_KEY + r")|esc|" + _FUNCTION_KEY + r"))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
 )
 
@@ -63,7 +65,10 @@ def _speak_shortcut(match):
     *modifiers, key = (part.strip() for part in match["keys"].lower().split("+"))
     if len(set(modifiers)) != len(modifiers):
         raise ValueError("Repeated modifier")
-    names = [_MODIFIERS[mod] for mod in modifiers] + [_KEYS[key]]
+    # Key labels use the cardinal form even when followed by a noun.
+    label = ("эф " + _words(int(key[1:])) if re.fullmatch(_FUNCTION_KEY, key)
+             else _KEYS[key])
+    names = [_MODIFIERS[mod] for mod in modifiers] + [label]
     return " нэмэх ".join(names)
 
 

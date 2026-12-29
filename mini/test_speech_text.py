@@ -10,6 +10,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_function_keys_and_escape_label(self):
+        for raw, spoken in [
+            ("Тусламж (F1)", "тусламж эф нэг"),
+            ("F4 товч", "эф дөрөв товч"),
+            ("(Esc) дарна уу.", "эскейп дарна уу."),
+            ("Ctrl + F5, ALT+f12", "контрол нэмэх эф тав, альт нэмэх эф арван хоёр"),
+            ("Shift+F, F24!", "шифт нэмэх эф, эф хорин дөрөв!"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        labels = {prepare_speech(f"F{i}") for i in range(1, 25)}
+        self.assertEqual(len(labels), 24)
+        for raw in ("F0", "F01", "F25", "Ctrl+F123", "F1.txt", "Escalate",
+                    "Alt+F１", "xF2", "F2+Esc", "F1)", "(Esc", "F 12", "F"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_named_keys_and_horizontal_spacing(self):
         for raw, spoken in [
             ("Товч (Alt+Pause).", "товч альт нэмэх пауз."),
