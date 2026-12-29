@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -10,6 +10,23 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_offline_cpu_session(self):
+        from speech_text import session
+        runtime = Mock()
+        with patch.dict("sys.modules", {"onnxruntime": runtime}):
+            for threads in (0, -1, True, 1.5):
+                with self.subTest(threads=threads), self.assertRaises(ValueError):
+                    session("sample.onnx", threads=threads)
+            runtime.InferenceSession.assert_not_called()
+            for expected, kwargs in [(2, {}), (1, {"threads": 1})]:
+                with self.subTest(threads=expected):
+                    engine = session(Path("sample.onnx"), **kwargs)
+                    options = runtime.SessionOptions.return_value
+                    self.assertEqual(options.intra_op_num_threads, expected)
+                    runtime.InferenceSession.assert_called_with(
+                        "sample.onnx", sess_options=options, providers=["CPUExecutionProvider"])
+                    self.assertIs(engine, runtime.InferenceSession.return_value)
+
     def test_navigation_and_editing_chords(self):
         for raw, spoken in [
             ("Ctrl+Home", "контрол нэмэх хоум"),

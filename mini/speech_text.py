@@ -9,7 +9,17 @@ from pathlib import Path
 
 import numpy as np
 
-from voice import RATE, check, normalize, session, synth
+from voice import RATE, check, normalize, synth
+
+
+def session(path, *, threads=2):
+    """Limit CPU contention for short previews. Reuse the session across calls."""
+    if type(threads) is not int or threads < 1:
+        raise ValueError("Expected a positive CPU thread count")
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = threads
+    return ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
 
 
 _FINAL = "тэг нэг хоёр гурав дөрөв тав зургаа долоо найм ес".split()
