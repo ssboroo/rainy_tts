@@ -114,16 +114,29 @@ def prepare_speech(text):
 
 
 def check_render(samples, hop=256):
-    """Reject a waveform that repeats nearly unchanged over the entire utterance."""
+    """Screen previews for local clipping and persistent frame repetition."""
     x = np.asarray(samples, dtype=np.float64)
     if x.ndim != 1 or not 0 < hop <= x.size // 8:
         raise ValueError("Expected mono samples and a valid frame hop")
     check(x)
+    # Whole-file peak counts can miss a short, contiguous overload.
+    peaks = np.flatnonzero(np.abs(x) >= .999)
+    if np.any(peaks[7:] - peaks[:-7] == 7):
+        raise ValueError("Locally clipped audio")
     x = x - x.mean()
     a, b = x[hop:], x[:-hop]
     energy = np.sum(a*a) + np.sum(b*b)
     similarity = 2 * np.sum(a*b) / energy
-    if similarity >= .98:
+    # A single loud transient can dominate the whole-file comparison.
+    # Compare adjacent active frames with equal votes, excluding silent pairs.
+    frames = x[:x.size // hop * hop].reshape(-1, hop)
+    frames = frames - frames.mean(axis=1, keepdims=True)
+    power = np.mean(frames ** 2, axis=1)
+    active = (power[1:] > .002 ** 2) & (power[:-1] > .002 ** 2)
+    cross = np.mean(frames[1:] * frames[:-1], axis=1)
+    repeated = 2 * cross >= .98 * (power[1:] + power[:-1])
+    persistent = active.sum() >= max(8, active.size / 2) and repeated[active].mean() >= .75
+    if similarity >= .98 or persistent:
         raise ValueError("Repeated waveform across frames; check speech by ear")
     return float(similarity)
 

@@ -116,6 +116,30 @@ class TestPreview(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_render(np.zeros(RATE))
 
+    def test_buzz_with_short_transient(self):
+        rng = np.random.default_rng(18)
+        buzz = np.tile(rng.normal(0, .02, 256), 90)
+        for start in (0, 256 * 45 - 24, buzz.size - 48):
+            signal = buzz.copy()
+            signal[start:start + 48] = .7
+            with self.subTest(start=start), self.assertRaisesRegex(ValueError, "Repeated"):
+                check_render(signal)
+        # An isolated repeated section must not disqualify the entire preview.
+        mixed = np.r_[buzz[:4096], rng.normal(0, .02, RATE)]
+        self.assertLess(check_render(mixed), .5)
+
+    def test_local_clipping(self):
+        rng = np.random.default_rng(21)
+        samples = rng.normal(0, .02, RATE)
+        samples[::512] = .99999
+        self.assertLess(check_render(samples), .1)
+        for peak in (-1, 32767 / 32768):
+            for start in (0, 252, RATE - 8):
+                signal = samples.copy()
+                signal[start:start + 8] = peak
+                with self.subTest(start=start, peak=peak), self.assertRaisesRegex(ValueError, "clipped"):
+                    check_render(signal)
+
     def test_output_guard(self):
         engine = Mock()
         engine.run.return_value = [np.tile(np.sin(np.arange(256)) * .08, 60)]
@@ -123,6 +147,12 @@ class TestPreview(unittest.TestCase):
             dst = Path(tmp) / "out.wav"
             with self.assertRaisesRegex(ValueError, "Repeated"):
                 render(engine, "Таван ном.", dst)
+            self.assertFalse(dst.exists())
+            clipped = np.random.default_rng(7).normal(0, .02, RATE)
+            clipped[200:248] = 1.1
+            engine.run.return_value = [clipped]
+            with self.assertRaisesRegex(ValueError, "clipped"):
+                render(engine, "Тав.", dst)
             self.assertFalse(dst.exists())
             engine.run.return_value = [np.random.default_rng(7).normal(0, .02, RATE)]
             self.assertEqual(render(engine, "5 ном.", dst)["seconds"], 1)
