@@ -90,7 +90,8 @@ def _speak_shortcut(match):
 # Only expand plain tokens. Do not reinterpret ranges, IDs or codes as counts.
 _NUMBER = re.compile(
     r"(?<!\S)(?:(?P<clock>(?:[01]?[0-9]|2[0-3]):[0-5][0-9])"
-    r"(?:[ \t\u00a0]+(?P<clock_unit>(?i:цаг(?:т|ийн|аас|тай)?)))?"
+    r"(?:[ \t\u00a0]+(?P<clock_unit>(?i:цаг(?:т|ийн|аас|тай)?))"
+    r"|-(?P<clock_suffix>(?i:д|т|аас|ээс|оос|өөс))(?!\s+(?i:цаг(?:т|ийн|аас|тай)?)\b))?"
     r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
     rf"(?:[ \t\u00a0]*(?P<unit>{_UNIT_PATTERN}))?)(?=[.,!?]?(?:\s|$))"
 )
@@ -112,6 +113,9 @@ def _expand(m):
     if m["clock"]:
         h, minute = map(int, m["clock"].split(":"))
         unit = (m["clock_unit"] or "цаг").lower()
+        if m["clock_suffix"]:
+            # Attach the case ending to the spoken time unit.
+            unit = "цагт" if m["clock_suffix"].lower() in {"д", "т"} else "цагаас"
         hour = _words(h, True)
         if not minute:
             return hour + " " + unit

@@ -172,6 +172,23 @@ class TestPreview(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(prepare_speech(raw), spoken)
 
+    def test_clock_suffixes(self):
+        for raw, expanded in [
+            ("09:30-д уулзъя.", "09:30 цагт уулзъя."),
+            ("08:00-д эхэлнэ.", "08:00 цагт эхэлнэ."),
+            ("Хурал 10:15-аас эхэлнэ.", "Хурал 10:15 цагаас эхэлнэ."),
+            ("11:00-ээс", "11:00 цагаас"),
+            ("12:00-т", "12:00 цагт"),
+            ("09:05-ААС", "09:05 цагаас"),
+            ("17:20-оос", "17:20 цагаас"),
+            ("14:04-өөс", "14:04 цагаас"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(ids(prepare_speech(raw)), ids(prepare_speech(expanded)))
+        for text in ("09:30-10:00", "10:60-д", "25:00-аас", "09:00-дээ", "09:00-д цагт"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                prepare_speech(text)
+
     def test_ambiguous(self):
         for text in ("09:71", "25:20", "012", "1234", "1 000", "3-5", "1.2.3",
                      "файл2", "24/7", "15.35%", "-2", "3,5 кг"):
