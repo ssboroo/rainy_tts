@@ -42,7 +42,9 @@ _UNIT = {
     "ГБ": "гигабайт", "GB": "гигабайт",
 }
 _UNIT_PATTERN = "|".join(map(re.escape, sorted(_UNIT, key=len, reverse=True)))
-_MODIFIERS = {"ctrl": "контрол", "shift": "шифт", "alt": "альт", "win": "вин"}
+_MODIFIERS = {
+    "ctrl": "контрол", "control": "контрол", "shift": "шифт", "alt": "альт", "win": "вин",
+}
 _LETTERS = dict(zip(
     "abcdefghijklmnopqrstuvwxyz",
     "эй би си ди ий эф жи эйч ай жэй кэй эл эм эн оу пи кью ар эс ти юү ви даблью экс уай зэд".split(),
@@ -51,10 +53,12 @@ _KEYS = {
     **_LETTERS, "pause": "пауз", "tab": "таб", "enter": "энтер",
     "esc": "эскейп", "escape": "эскейп", "space": "зай",
     "del": "дилит", "delete": "дилит",
+    "ins": "инсерт", "insert": "инсерт", "bksp": "бэкспэйс", "backspace": "бэкспэйс",
+    "home": "хоум", "end": "энд", "pgup": "пэйж ап", "pgdn": "пэйж даун",
 }
 _FUNCTION_KEY = r"f(?:[1-9]|1[0-9]|2[0-4])"
 _SHORTCUT = re.compile(
-    r"(?<!\S)(?P<paren>\()?(?P<keys>(?ai:(?:(?:ctrl|shift|alt|win)"
+    r"(?<!\S)(?P<paren>\()?(?P<keys>(?ai:(?:(?:" + "|".join(_MODIFIERS) + r")"
     r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4}(?:" + "|".join(_KEYS)
     + "|" + _FUNCTION_KEY + r")|esc|" + _FUNCTION_KEY + r"))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
@@ -63,13 +67,14 @@ _SHORTCUT = re.compile(
 
 def _speak_shortcut(match):
     *modifiers, key = (part.strip() for part in match["keys"].lower().split("+"))
-    if len(set(modifiers)) != len(modifiers):
+    # Detect duplicate modifiers even when aliases use different spellings.
+    names = [_MODIFIERS[mod] for mod in modifiers]
+    if len(set(names)) != len(names):
         raise ValueError("Repeated modifier")
     # Key labels use the cardinal form even when followed by a noun.
     label = ("эф " + _words(int(key[1:])) if re.fullmatch(_FUNCTION_KEY, key)
              else _KEYS[key])
-    names = [_MODIFIERS[mod] for mod in modifiers] + [label]
-    return " нэмэх ".join(names)
+    return " нэмэх ".join([*names, label])
 
 
 # Only expand plain tokens. Do not reinterpret ranges, IDs or codes as counts.

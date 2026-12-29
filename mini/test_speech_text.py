@@ -10,6 +10,27 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_navigation_and_editing_chords(self):
+        for raw, spoken in [
+            ("Ctrl+Home", "контрол нэмэх хоум"),
+            ("Ctrl+End", "контрол нэмэх энд"),
+            ("Shift+Ins", "шифт нэмэх инсерт"),
+            ("Ctrl+Backspace", "контрол нэмэх бэкспэйс"),
+            ("Ctrl+PgUp", "контрол нэмэх пэйж ап"),
+            ("Control+C", "контрол нэмэх си"),
+            ("Alt+PgDn", "альт нэмэх пэйж даун"),
+            ("Ctrl+Bksp", "контрол нэмэх бэкспэйс"),
+            ("Оруулах (CONTROL + Shift + Insert).", "оруулах контрол нэмэх шифт нэмэх инсерт."),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for raw in ("Ctrl+Control+C", "CONTROL+Shift+Ctrl+End", "Home",
+                    "End", "Alt+InsertX", "Ctrl+Home.txt", "Ctrl+Hоme",
+                    "Ctrl+PgDn+X", "Control+\nBksp"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_function_keys_and_escape_label(self):
         for raw, spoken in [
             ("Тусламж (F1)", "тусламж эф нэг"),
