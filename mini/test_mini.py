@@ -29,13 +29,33 @@ class Tests(unittest.TestCase):
             for i,c in enumerate("абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя"):
                 save(p/"test.wav", np.sin(np.arange(RATE*3)*(.1+i*.001))*.1)
                 rows.append(dict(audio={"bytes":(p/"test.wav").read_bytes()},
-                                 snr_db=30,cer=.02,duration_s=3,text="монгол хэл "+c))
+                                 split="train",snr_db=30,cer=.02,duration_s=3,text="монгол хэл "+c))
             bad=[dict(rows[0],cer=float('nan'),text="алдаатай мөр"),
                  dict(rows[1],snr_db=None,text="буруу мөр")]
             dup=dict(rows[2],text="давхардсан дуу")
             self.assertEqual(prepare(bad+rows+[dup]+rows,p,100)["clips"],35)
             self.assertNotIn("мөр", (p/"train.csv").read_text(encoding="utf8"))
             self.assertIn("монгол хэл ө", (p/"train.csv").read_text(encoding="utf8"))
+
+    def test_only_explicit_train_rows_are_decoded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            save(p/"tone.wav", .08*np.sin(np.arange(3*RATE)*.12))
+            row = dict(audio={"bytes": (p/"tone.wav").read_bytes()},
+                       text="шалгах өгүүлбэр", cer=.01, snr_db=32, duration_s=3)
+            blocked = [row] + [dict(row, split=label) for label in
+                               ("withheld", "validation", "test", "TRAIN", "", None)]
+            with self.assertRaisesRegex(RuntimeError, "Only 0 usable"):
+                prepare(blocked, p, 100)
+            self.assertFalse(list((p/"wav").iterdir()))
+            self.assertFalse((p/"train.csv").exists())
+            with self.assertRaisesRegex(RuntimeError, "Only 1 usable"):
+                prepare(blocked + [dict(row, split="train")], p, 100)
+
+    def test_non_training_rows_need_no_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(RuntimeError, "Only 0 usable"):
+                prepare([{"split": "withheld"}, {}], Path(tmp), 100)
 
     def test_level_and_trim(self):
         wave=np.pad(.04*np.sin(np.arange(RATE*2)*.12), RATE)

@@ -45,6 +45,10 @@ def prepare(rows, root, count):
     seen = {normalize(t) for t in seen}
     audio_seen = set()
     for row in rows:
+        # The outer dataset partition also contains evaluation material.
+        # Check the row label before decoding audio or reserving a duplicate.
+        if row.get("split") != "train":
+            continue
         try:
             cer, snr, duration = (float(row[k]) for k in ("cer","snr_db","duration_s"))
             if not (np.isfinite([cer,snr,duration]).all() and 0<=cer<=.06
