@@ -10,6 +10,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_spoken_shortcuts(self):
+        for raw, spoken in [
+            ("Хуулах (Ctrl+C)", "хуулах контрол нэмэх си"),
+            ("Хадгалах\tCtrl+Shift+S.", "хадгалах контрол нэмэх шифт нэмэх эс."),
+            ("Сонгох\u00a0(CTRL+Alt+K)", "сонгох контрол нэмэх альт нэмэх кэй"),
+            ("Win+D", "вин нэмэх ди"),
+            ("Ctrl+Z, Ctrl+Y", "контрол нэмэх зэд, контрол нэмэх уай"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+
+    def test_reject_broken_shortcuts(self):
+        for raw in ("Ctrl+Ctrl+C", "(Alt+X", "Win+A)", "xCtrl+C", "Ctrl++Z",
+                    "Ctrl+AA", "Ctrl+С", "Alt+K", "Ctrl+1", "Shift+X+Y"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_display_units(self):
         for raw, spoken in [
             ("Дууны түвшинг 37%-д тохирууллаа.", "дууны түвшинг гучин долоон хувьд тохирууллаа."),
