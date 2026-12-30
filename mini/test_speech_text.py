@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from speech_text import prepare_speech, check_render, render, shared_periodicity
+from speech_text import calibrate_slowdown, prepare_speech, check_render, render, shared_periodicity
 from voice import RATE, ids, normalize
 
 
@@ -356,6 +356,37 @@ class TestPreview(unittest.TestCase):
                 np.testing.assert_array_equal(inputs["input"], [ids("таван ном.")])
                 self.assertEqual(result["chars_per_second"], len("таван ном.") / 2)
                 self.assertEqual(result["length_scale"], scale)
+
+    def test_calibration_uses_total_expanded_length(self):
+        prompts = ["5 ном.", "Өглөө.", "Гэртээ харья."]
+        size = len("таван ном.өглөө.гэртээ харья.")
+        engine = Mock()
+        rng = np.random.default_rng(62)
+        engine.run.side_effect = [[rng.normal(0, .02, RATE * n)]
+                                  for n in (1, 1, 2, 2, 2, 3)]
+        scale = calibrate_slowdown(engine, iter(prompts), size / 5)
+        self.assertAlmostEqual(scale, 1 + 1 / 3)
+        self.assertEqual([c.args[1]["scales"][1] for c in engine.run.call_args_list],
+                         [1, 1, 1, 2, 2, 2])
+
+    def test_calibration_limits(self):
+        prompts = ["Өвөл", "Хавар", "Зун"]
+        engine = Mock()
+        for bad in (False, 0, -2, float("inf"), float("nan"), "5"):
+            with self.assertRaises(ValueError):
+                calibrate_slowdown(engine, prompts, bad)
+        for bad in ("Өвөл", prompts[:2], ["5 ном", "Таван ном", "Хавар"]):
+            with self.assertRaises(ValueError):
+                calibrate_slowdown(engine, bad, 5)
+        engine.run.assert_not_called()
+        engine.run.return_value = [np.random.default_rng(64).normal(0, .02, RATE)]
+        self.assertEqual(calibrate_slowdown(engine, prompts, 10), 1.)
+        self.assertEqual(engine.run.call_count, 3)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            calibrate_slowdown(engine, prompts, 1)
+        engine.run.return_value = [np.zeros(RATE)]
+        with self.assertRaisesRegex(ValueError, "silent"):
+            calibrate_slowdown(engine, prompts, 5)
 
     def test_invalid_pace_before_inference(self):
         engine = Mock()

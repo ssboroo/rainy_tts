@@ -273,6 +273,38 @@ def render(engine, text, output, *, length_scale=1.0):
         return result
 
 
+def calibrate_slowdown(engine, prompts, target_cps):
+    """Estimate a reusable preview length_scale for this voice on the CPU.
+
+    Supply short, distinct calibration phrases separate from the test set.
+    The reference counts expanded characters including punctuation and spaces
+    per second of audio. This measures pace only, not intelligibility.
+    """
+    if (type(target_cps) not in (int, float) or not 0 < target_cps < float("inf")
+            or isinstance(prompts, str)):
+        raise ValueError("Expected a positive target rate and a sequence of prompts")
+    phrases = [prepare_speech(text) for text in prompts]
+    if len(phrases) < 3 or len(set(phrases)) != len(phrases):
+        raise ValueError("Use at least three distinct calibration phrases")
+    characters = sum(map(len, phrases))
+
+    def duration(scale):
+        with tempfile.TemporaryDirectory() as tmp:
+            return sum(render(engine, text, Path(tmp) / f"{i}.wav",
+                              length_scale=scale)["seconds"]
+                       for i, text in enumerate(phrases))
+
+    normal = duration(1.0)
+    if characters / normal <= target_cps:
+        return 1.0
+    slow = duration(2.0)
+    if slow <= normal or characters / slow > target_cps:
+        raise ValueError("Target pace outside the measured slowdown range")
+    # Interpolate in seconds. Frame rounding makes a direct speed ratio biased.
+    fraction = (characters / target_cps - normal) / (slow - normal)
+    return max(1.0, min(2.0, 1.0 + fraction))
+
+
 if __name__ == "__main__":
     import argparse
 
