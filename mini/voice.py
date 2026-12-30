@@ -22,10 +22,13 @@ def normalize(text):
 def ids(text):
     return [1, 0] + [v for c in normalize(text) for v in (MAP[c][0], 0)] + [2]
 
+def pcm16(samples):
+    return (np.clip(samples, -1, 1)*32767).astype("<i2").tobytes()
+
 def save(path, samples):
     with wave.open(str(path), "wb") as w:
         w.setparams((1, 2, RATE, 0, "NONE", ""))
-        w.writeframes((np.clip(samples, -1, 1)*32767).astype("<i2").tobytes())
+        w.writeframes(pcm16(samples))
 
 def check(x):
     if not RATE*.25 <= x.size <= RATE*25 or not np.isfinite(x).all():

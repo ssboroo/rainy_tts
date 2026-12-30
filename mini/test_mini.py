@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import onnx
 from onnx import TensorProto as T, helper as h, numpy_helper
-from train import prepare, evaluate, condition_audio
+from train import PROMPTS, prepare, evaluate, condition_audio
 from voice import ids, check, RATE, save
 
 class Tests(unittest.TestCase):
@@ -51,6 +51,39 @@ class Tests(unittest.TestCase):
             self.assertFalse((p/"train.csv").exists())
             with self.assertRaisesRegex(RuntimeError, "Only 1 usable"):
                 prepare(blocked + [dict(row, split="train")], p, 100)
+
+    def test_duplicate_after_leveling_does_not_reserve_another_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            def row(samples, text):
+                save(p/"input.wav", samples / 32767.)
+                return dict(split="train", text=text, cer=.01, snr_db=30,
+                            duration_s=3, audio={"bytes": (p/"input.wav").read_bytes()})
+
+            x = np.rint(2300 * np.sin(.062 * np.arange(3 * RATE)))
+            first = row(x, "эхний мөр")
+            louder = row(2*x, "өөр бичвэр")
+            self.assertNotEqual(first["audio"], louder["audio"])
+            other = row(x[::-1], "өөр бичвэр")
+            with self.assertRaisesRegex(RuntimeError, "Only 2 usable"):
+                prepare([first, louder, other], p, 100)
+            files = sorted((p/"wav").glob("*.wav"))
+            self.assertEqual(len(files), 2)
+            self.assertFalse(files[0].read_bytes() == files[1].read_bytes())
+
+    def test_prompt_variants_and_invalid_metadata_are_not_training_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            save(p/"input.wav", .08 * np.sin(.06 * np.arange(3 * RATE)))
+            item = dict(split="train", cer=.01, snr_db=30, duration_s=3,
+                        audio={"bytes": (p/"input.wav").read_bytes()})
+            variants = [dict(item, text=t.upper().rstrip(".?!") + " !") for t in PROMPTS]
+            variants.append(dict(item, text=PROMPTS[0].rstrip(".")))
+            with self.assertRaisesRegex(RuntimeError, "Only 0 usable"):
+                prepare(variants, p, 100)
+            valid = dict(item, text="дараагийн мөр")
+            with self.assertRaisesRegex(RuntimeError, "Only 1 usable"):
+                prepare([item, dict(item, text=None), dict(valid, audio=None), valid], p, 100)
 
     def test_non_training_rows_need_no_audio(self):
         with tempfile.TemporaryDirectory() as tmp:

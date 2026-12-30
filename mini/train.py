@@ -7,7 +7,7 @@ import sys
 import json
 from pathlib import Path
 import numpy as np
-from voice import MAP, RATE, ids, normalize, save, check, session, synth
+from voice import MAP, RATE, ids, normalize, pcm16, save, check, session, synth
 
 SOURCE = "btsee/fleurs-mn"
 CREDIT = "Google FLEURS mn_mn via https://huggingface.co/datasets/btsee/fleurs-mn (btsee), https://creativecommons.org/licenses/by/4.0/ . Filtered, normalized, resampled and used for experimental training."
@@ -36,41 +36,50 @@ def condition_audio(x, duration):
     check(y)
     return y
 
+def transcript_key(text):
+    # Compare words without sentence punctuation, retaining word boundaries.
+    return " ".join(text.translate(str.maketrans(".,?!-", "     ")).split())
+
 def prepare(rows, root, count):
     import soundfile as sf
     from scipy.signal import resample_poly
     audio = root/"wav"
     audio.mkdir(parents=True,exist_ok=True)
-    lines, seen, seconds = [], set(PROMPTS), 0
-    seen = {normalize(t) for t in seen}
+    lines, seconds = [], 0
+    seen = {transcript_key(normalize(t)) for t in PROMPTS}
     audio_seen = set()
     for row in rows:
         # The outer dataset partition also contains evaluation material.
         # Check the row label before decoding audio or reserving a duplicate.
-        if row.get("split") != "train":
+        if row.get("split") != "train" or not isinstance(row.get("text"), str):
             continue
         try:
-            cer, snr, duration = (float(row[k]) for k in ("cer","snr_db","duration_s"))
+            cer, snr, duration = (float(row.get(k)) for k in ("cer","snr_db","duration_s"))
             if not (np.isfinite([cer,snr,duration]).all() and 0<=cer<=.06
                     and snr>=20 and 2<=duration<=12):
                 continue
             t = normalize(row["text"])
-            if t in seen or not 5<=len(t)<=160:
+            key = transcript_key(t)
+            if key in seen or not 5<=len(t)<=160:
                 continue
-            x, sr = sf.read(io.BytesIO(row["audio"]["bytes"]),dtype="float32")
+            audio_data = row.get("audio")
+            if not isinstance(audio_data, dict) or not audio_data.get("bytes"):
+                continue
+            x, sr = sf.read(io.BytesIO(audio_data["bytes"]),dtype="float32")
             if x.ndim!=1:
                 continue
             x = resample_poly(x,RATE,sr)
-            digest = hashlib.sha256(x.tobytes()).digest()
+            x = condition_audio(x, duration)
+            # The trainer sees the leveled PCM, not the original float samples.
+            digest = hashlib.sha256(pcm16(x)).digest()
             if digest in audio_seen:
                 continue
-            x = condition_audio(x, duration)
         except (ValueError, TypeError, sf.LibsndfileError):
             continue
         filename = f"{len(lines):06}.wav"
         save(audio/filename,x)
         lines.append(filename+"|"+t+"|"+" ".join(map(str,ids(t))))
-        seen.add(t)
+        seen.add(key)
         audio_seen.add(digest)
         seconds += x.size/RATE
         if len(lines)>=count:
