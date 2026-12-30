@@ -44,13 +44,21 @@ _NAMES = {
     "МУИС-аас": "Монгол Улсын Их Сургуулиас",
 }
 _UNIT = {
-    "кг": "килограмм", "км": "километр", "%": "хувь",
+    "%": "хувь",
     "%-д": "хувьд", "%-иар": "хувиар", "%-ийн": "хувийн", "%-аас": "хувиас",
     # Match byte units case-sensitively to avoid confusing bytes with bits.
     "КБ": "килобайт", "KB": "килобайт",
     "МБ": "мегабайт", "MB": "мегабайт",
     "ГБ": "гигабайт", "GB": "гигабайт",
 }
+# Preserve unit spelling in the displayed text. Expand only after a quantity.
+for _symbols, _name, _endings in (
+    (("км", "km"), "километр", {"-т": "т", "-ийн": "ийн", "-ээс": "ээс", "-ээр": "ээр"}),
+    (("кг", "kg"), "килограмм", {"-д": "д", "-ын": "ын", "-аас": "аас", "-аар": "аар"}),
+):
+    for _symbol in _symbols:
+        _UNIT[_symbol] = _name
+        _UNIT.update({_symbol + suffix: _name + ending for suffix, ending in _endings.items()})
 _UNIT_PATTERN = "|".join(map(re.escape, sorted(_UNIT, key=len, reverse=True)))
 _MODIFIERS = {
     "ctrl": "контрол", "control": "контрол", "shift": "шифт", "alt": "альт", "win": "вин",
@@ -98,6 +106,7 @@ _NUMBER = re.compile(
     r"(?<!\S)(?:(?P<clock>(?:[01]?[0-9]|2[0-3]):[0-5][0-9])"
     r"(?:[ \t\u00a0]+(?P<clock_unit>(?i:цаг(?:т|ийн|аас|тай)?))"
     r"|-(?P<clock_suffix>(?i:д|т|аас|ээс|оос|өөс))(?!\s+(?i:цаг(?:т|ийн|аас|тай)?)\b))?"
+    r"|(?P<year>[1-9][0-9]{3})[ \t\u00a0]+(?P<year_unit>(?i:он(?:д|ы|оос|оор)?))"
     r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
     rf"(?:[ \t\u00a0]*(?P<unit>{_UNIT_PATTERN}))?)(?=[.,!?]?(?:\s|$))"
 )
@@ -116,6 +125,11 @@ def _words(n, count=False):
 
 
 def _expand(m):
+    if m["year"]:
+        thousands, remainder = divmod(int(m["year"]), 1000)
+        prefix = _COUNT[thousands] + " " if thousands > 1 else ""
+        words = "мянга " + _words(remainder, True) if remainder else "мянган"
+        return prefix + words + " " + m["year_unit"].lower()
     if m["clock"]:
         h, minute = map(int, m["clock"].split(":"))
         unit = (m["clock_unit"] or "цаг").lower()

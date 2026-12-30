@@ -10,6 +10,38 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_metric_readback(self):
+        for raw, spoken in [
+            ("8 км-т очно.", "найман километрт очно."),
+            ("3км-ийн зай", "гурван километрийн зай"),
+            ("4 км-ээс", "дөрвөн километрээс"),
+            ("5 кг-аар", "таван килограммаар"),
+            ("7 кг-ын хайрцаг", "долоон килограммын хайрцаг"),
+            ("9 kg", "есөн килограмм"),
+            ("13.5\u00a0km", "арван гурван бүхэл аравны таван километр"),
+            ("6 km-т", "зургаан километрт"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for raw in ("7km/h", "5 KG", "4 km-x", "3 kgm", "km"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
+    def test_explicit_calendar_year(self):
+        for raw, spoken in [
+            ("1987 он", "мянга есөн зуун наян долоон он"),
+            ("2000 онд", "хоёр мянган онд"),
+            ("2013 оны мэдээ", "хоёр мянга арван гурван оны мэдээ"),
+            ("2024 ОНООС", "хоёр мянга хорин дөрвөн оноос"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+        for raw in ("2024", "2024 онгоц", "2024он", "2024-2026 онд",
+                    "2024.1 он", "0204 он", "2024 файл", "2024\nон"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_symbol_keys_and_modifier_aliases(self):
         for raw, spoken in [
             ("Тохиргоо нээх (Ctrl+,).", "тохиргоо нээх контрол нэмэх таслал."),
