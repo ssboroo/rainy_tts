@@ -1,4 +1,5 @@
 """Offline inference preflight for short Mongolian prompts, independent of training."""
+from hashlib import sha256
 import json
 import re
 import tempfile
@@ -174,6 +175,42 @@ def check_render(samples, hop=256):
     if similarity >= .98 or persistent:
         raise ValueError("Repeated waveform across frames; check speech by ear")
     return float(similarity)
+
+
+def shared_periodicity(previews, hop=256):
+    """Measure phase-aligned repetition across distinct, untrimmed prompts.
+
+    Average the normalized cross-power over different recordings only.
+    Independent signals should score near zero, including negative estimates.
+    This diagnostic cannot assess intelligibility or identify the cause.
+    """
+    if type(hop) is not int or not 2 <= hop <= RATE // 8:
+        raise ValueError("Invalid frame hop")
+    total = np.zeros(hop)
+    cross = 0.
+    count = 0
+    seen = set()
+    for samples in previews:
+        x = np.asarray(samples, dtype=np.float64)
+        if x.ndim != 1 or x.size < 8 * hop:
+            raise ValueError("Expected mono audio with at least eight frames")
+        check(x)
+        # Duplicate previews would spuriously raise the cross-power.
+        fingerprint = sha256(x.tobytes()).digest()
+        if fingerprint in seen:
+            raise ValueError("Duplicate preview")
+        seen.add(fingerprint)
+        frames = x[:x.size // hop * hop].reshape(-1, hop)
+        scale = frames.std()
+        if scale < .002:
+            raise ValueError("Silent complete frames")
+        profile = (frames.mean(axis=0) - frames.mean()) / scale
+        cross += np.dot(total, profile)
+        total += profile
+        count += 1
+    if count < 3:
+        raise ValueError("Use at least three distinct previews")
+    return float(2 * cross / (hop * count * (count - 1)))
 
 
 class _PreviewPace:

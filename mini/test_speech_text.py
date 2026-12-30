@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from speech_text import prepare_speech, check_render, render
+from speech_text import prepare_speech, check_render, render, shared_periodicity
 from voice import RATE, ids, normalize
 
 
@@ -222,6 +222,30 @@ class TestPreview(unittest.TestCase):
                 prepare_speech(text)
         with self.assertRaises(ValueError):
             normalize("12")
+
+    def test_shared_periodicity_below_single_clip_threshold(self):
+        rng = np.random.default_rng(87)
+        wave = np.tile(rng.normal(size=256), 100)
+        wave = (wave - wave.mean()) / wave.std()
+        clean = [rng.normal(size=wave.size) * .04 for _ in range(12)]
+        noisy = [x + .02 * wave for x in clean]
+        for x in noisy:
+            self.assertLess(check_render(x), .5)
+        self.assertAlmostEqual(shared_periodicity(noisy), .2, delta=.01)
+        self.assertAlmostEqual(shared_periodicity(clean), 0, delta=.005)
+        self.assertAlmostEqual(shared_periodicity(noisy, 255), 0, delta=.005)
+        varied = (x * (1 + i/20) + .04 for i, x in enumerate(noisy))
+        self.assertAlmostEqual(shared_periodicity(varied), shared_periodicity(noisy))
+
+    def test_invalid_preview_group(self):
+        a = np.random.default_rng(51).normal(0, .03, RATE)
+        for group in ([], [a, -a], [a, -a, a.copy()], [a, -a, a[:, None]],
+                      [a, -a, np.zeros(RATE)], [a, -a, a * np.nan]):
+            with self.assertRaises(ValueError):
+                shared_periodicity(group)
+        for hop in (0, True, 2.5, RATE):
+            with self.assertRaises(ValueError):
+                shared_periodicity([a, -a, a/2], hop)
 
     def test_buzz(self):
         rng = np.random.default_rng(133)
