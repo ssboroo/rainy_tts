@@ -50,6 +50,8 @@ _UNIT = {
     "КБ": "килобайт", "KB": "килобайт",
     "МБ": "мегабайт", "MB": "мегабайт",
     "ГБ": "гигабайт", "GB": "гигабайт",
+    "px": "пиксел", "pt": "пункт", "dpi": "ди пи ай",
+    "mm": "миллиметр", "cm": "сантиметр", "°": "градус",
 }
 # Preserve unit spelling in the displayed text. Expand only after a quantity.
 for _symbols, _name, _endings in (
@@ -69,6 +71,7 @@ _LETTERS = dict(zip(
     "эй би си ди ий эф жи эйч ай жэй кэй эл эм эн оу пи кью ар эс ти юү ви даблью экс уай зэд".split(),
 ))
 _KEYS = {
+    **{str(i): name for i, name in enumerate(_FINAL)},
     **_LETTERS, "pause": "пауз", "tab": "таб", "enter": "энтер",
     "esc": "эскейп", "escape": "эскейп", "space": "зай",
     "del": "дилит", "delete": "дилит",
@@ -82,7 +85,7 @@ _FUNCTION_KEY = r"f(?:[1-9]|1[0-9]|2[0-4])"
 _SHORTCUT = re.compile(
     r"(?<!\S)(?P<paren>\()?(?ai:(?P<modifiers>(?:(?:" + "|".join(_MODIFIERS) + r")"
     r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4})?(?P<key>(?(modifiers)(?:"
-    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY + r")|(?:esc|" + _FUNCTION_KEY + r"))))"
+    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY + r")|(?:esc|enter|" + _FUNCTION_KEY + r"))))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
 )
 
@@ -107,12 +110,19 @@ _NUMBER = re.compile(
     r"(?:[ \t\u00a0]+(?P<clock_unit>(?i:цаг(?:т|ийн|аас|тай)?))"
     r"|-(?P<clock_suffix>(?i:д|т|аас|ээс|оос|өөс))(?!\s+(?i:цаг(?:т|ийн|аас|тай)?)\b))?"
     r"|(?P<year>[1-9][0-9]{3})[ \t\u00a0]+(?P<year_unit>(?i:он(?:д|ы|оос|оор)?))"
+    r"|(?P<pixels>[1-9][0-9]{3})[ \t\u00a0]*px"
     r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
     rf"(?:[ \t\u00a0]*(?P<unit>{_UNIT_PATTERN}))?)(?=[.,!?]?(?:\s|$))"
 )
 
 
 def _words(n, count=False):
+    if n >= 1000:
+        thousands, remainder = divmod(n, 1000)
+        prefix = _COUNT[thousands] + " " if thousands > 1 else ""
+        if remainder:
+            return prefix + "мянга " + _words(remainder, count)
+        return prefix + ("мянган" if count else "мянга")
     if n < 10:
         return (_COUNT if count else _FINAL)[n]
     if n < 100:
@@ -126,10 +136,9 @@ def _words(n, count=False):
 
 def _expand(m):
     if m["year"]:
-        thousands, remainder = divmod(int(m["year"]), 1000)
-        prefix = _COUNT[thousands] + " " if thousands > 1 else ""
-        words = "мянга " + _words(remainder, True) if remainder else "мянган"
-        return prefix + words + " " + m["year_unit"].lower()
+        return _words(int(m["year"]), True) + " " + m["year_unit"].lower()
+    if m["pixels"]:
+        return _words(int(m["pixels"]), True) + " " + _UNIT["px"]
     if m["clock"]:
         h, minute = map(int, m["clock"].split(":"))
         unit = (m["clock_unit"] or "цаг").lower()

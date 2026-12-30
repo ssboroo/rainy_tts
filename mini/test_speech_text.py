@@ -156,7 +156,38 @@ class TestPreview(unittest.TestCase):
 
     def test_reject_broken_shortcuts(self):
         for raw in ("Ctrl+Ctrl+C", "(Alt+X", "Win+A)", "xCtrl+C", "Ctrl++Z",
-                    "Ctrl+AA", "Ctrl+С", "Alt+K", "Ctrl+1", "Shift+X+Y"):
+                    "Ctrl+AA", "Ctrl+С", "Alt+K", "Ctrl+12", "Shift+X+Y"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
+    def test_digit_keys_and_enter(self):
+        for digit, label in enumerate("тэг нэг хоёр гурав дөрөв тав зургаа долоо найм ес".split()):
+            with self.subTest(digit=digit):
+                self.assertEqual(prepare_speech(f"(Ctrl+{digit}) товч"), "контрол нэмэх " + label + " товч")
+        self.assertEqual(prepare_speech("Alt + Shift + 3."), "альт нэмэх шифт нэмэх гурав.")
+        self.assertEqual(prepare_speech("Enter дарна уу"), "энтер дарна уу")
+        self.assertEqual(prepare_speech("3 товч"), "гурван товч")
+        for raw in ("Ctrl+01", "Alt+３", "Ctrl+3а", "Ctrl+1+2", "Enter.txt", "Enter+1"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
+    def test_layout_units(self):
+        for raw, spoken in [
+            ("Өргөн: 1440 px", "өргөн, мянга дөрвөн зуун дөчин пиксел"),
+            ("Өндөр: 2160px", "өндөр, хоёр мянга зуун жаран пиксел"),
+            ("1000 px", "мянган пиксел"),
+            ("2000 px", "хоёр мянган пиксел"),
+            ("Хэмжээ 6.3 mm", "хэмжээ зургаан бүхэл аравны гурван миллиметр"),
+            ("8 cm", "найман сантиметр"),
+            ("14 pt", "арван дөрвөн пункт"),
+            ("600 dpi", "зургаан зуун ди пи ай"),
+            ("Эргүүлэх 30°.", "эргүүлэх гучин градус."),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for raw in ("1200", "1200 кг", "0012 px", "12 PX", "45°C", "10 mm/s", "2.4.5 cm",
+                    "2 000 px", "2000pxx", "10px-20px", "1920x1080 px", "300 dpix"):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 prepare_speech(raw)
 
