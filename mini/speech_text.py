@@ -53,6 +53,7 @@ _UNIT = {
 _UNIT_PATTERN = "|".join(map(re.escape, sorted(_UNIT, key=len, reverse=True)))
 _MODIFIERS = {
     "ctrl": "контрол", "control": "контрол", "shift": "шифт", "alt": "альт", "win": "вин",
+    "cmd": "команд", "command": "команд", "opt": "опшн", "option": "опшн", "fn": "эф эн",
 }
 _LETTERS = dict(zip(
     "abcdefghijklmnopqrstuvwxyz",
@@ -64,18 +65,23 @@ _KEYS = {
     "del": "дилит", "delete": "дилит",
     "ins": "инсерт", "insert": "инсерт", "bksp": "бэкспэйс", "backspace": "бэкспэйс",
     "home": "хоум", "end": "энд", "pgup": "пэйж ап", "pgdn": "пэйж даун",
+    ",": "таслал", ".": "цэг", "+": "плюс", "-": "хасах тэмдэг", "=": "тэнцүүгийн тэмдэг",
+    "/": "ташуу зураас", "\\": "урвуу ташуу зураас", "`": "урвуу хашилт",
+    "[": "нээх дөрвөлжин хаалт", "]": "хаах дөрвөлжин хаалт",
 }
 _FUNCTION_KEY = r"f(?:[1-9]|1[0-9]|2[0-4])"
 _SHORTCUT = re.compile(
-    r"(?<!\S)(?P<paren>\()?(?P<keys>(?ai:(?:(?:" + "|".join(_MODIFIERS) + r")"
-    r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4}(?:" + "|".join(_KEYS)
-    + "|" + _FUNCTION_KEY + r")|esc|" + _FUNCTION_KEY + r"))"
+    r"(?<!\S)(?P<paren>\()?(?ai:(?P<modifiers>(?:(?:" + "|".join(_MODIFIERS) + r")"
+    r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4})?(?P<key>(?(modifiers)(?:"
+    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY + r")|(?:esc|" + _FUNCTION_KEY + r"))))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
 )
 
 
 def _speak_shortcut(match):
-    *modifiers, key = (part.strip() for part in match["keys"].lower().split("+"))
+    # Split only the modifier prefix. The final key may itself be a plus.
+    key = match["key"].lower()
+    modifiers = [part.strip() for part in (match["modifiers"] or "").lower().split("+")[:-1]]
     # Detect duplicate modifiers even when aliases use different spellings.
     names = [_MODIFIERS[mod] for mod in modifiers]
     if len(set(names)) != len(names):

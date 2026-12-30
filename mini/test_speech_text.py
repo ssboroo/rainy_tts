@@ -10,6 +10,32 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_symbol_keys_and_modifier_aliases(self):
+        for raw, spoken in [
+            ("Тохиргоо нээх (Ctrl+,).", "тохиргоо нээх контрол нэмэх таслал."),
+            ("Засах (Ctrl+.)", "засах контрол нэмэх цэг"),
+            ("Ctrl+., Ctrl+,.", "контрол нэмэх цэг, контрол нэмэх таслал."),
+            ("Томруулах (Ctrl++)", "томруулах контрол нэмэх плюс"),
+            ("Ctrl + -", "контрол нэмэх хасах тэмдэг"),
+            ("Alt+=", "альт нэмэх тэнцүүгийн тэмдэг"),
+            ("Ctrl+/", "контрол нэмэх ташуу зураас"),
+            ("Ctrl+\\", "контрол нэмэх урвуу ташуу зураас"),
+            ("Ctrl+`", "контрол нэмэх урвуу хашилт"),
+            ("Ctrl+[", "контрол нэмэх нээх дөрвөлжин хаалт"),
+            ("Ctrl+]", "контрол нэмэх хаах дөрвөлжин хаалт"),
+            ("Хадгалах (Cmd+S)", "хадгалах команд нэмэх эс"),
+            ("Cmd+Opt+Shift+W", "команд нэмэх опшн нэмэх шифт нэмэх даблью"),
+            ("Command + Option + Esc", "команд нэмэх опшн нэмэх эскейп"),
+            ("Fn+F3", "эф эн нэмэх эф гурав"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for raw in ("Ctrl+++", "Ctrl++S", "Ctrl+/path", "Ctrl+＝", "Cmd+Command+C",
+                    "Opt+Option+Z", "Fn+Fn+F3", "Cmd+\nS", "Ctrl+,+K", "(Ctrl+.)x"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_offline_cpu_session(self):
         from speech_text import session
         runtime = Mock()
