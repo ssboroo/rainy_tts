@@ -6,6 +6,44 @@ import sys
 from pathlib import Path
 from huggingface_hub import HfApi, CommitOperationAdd
 
+def infer_split(root, clips):
+    """Infer Piper split sizes only for a complete, single local fit.
+
+    Do not assume defaults for old exports. Never include the full Lightning
+    configuration, utterance text or file paths in release metadata.
+    """
+    configs = list((root/"fit").rglob("config.yaml"))
+    if len(configs) != 1 or type(clips) is not int or clips < 1:
+        return None
+    try:
+        import yaml
+    except ImportError:
+        return None
+    try:
+        data = yaml.safe_load(configs[0].read_text(encoding="utf-8"))["data"]
+        fraction = data["validation_split"]
+        test = data["num_test_examples"]
+        if (type(fraction) not in (int, float) or not 0 <= fraction < 1
+                or type(test) is not int or test < 0):
+            return None
+        rows = (root/"train.csv").read_text(encoding="utf-8").splitlines()
+        names = [row.partition("|")[0] for row in rows]
+        if len(names) != clips or len(set(names)) != clips:
+            return None
+        if set(names) != {p.name for p in (root/"wav").glob("*.wav") if p.is_file()}:
+            return None
+        cache = root/"cache"
+        if sum(p.is_file() for p in cache.glob("*.audio.pt")) != clips:
+            return None
+        # Match VitsDataModule.setup, which truncates the validation count.
+        validation = int(clips * fraction)
+        train = clips - validation - test
+        if train <= 0:
+            return None
+        return {"train": train, "validation": validation, "test": test}
+    except (OSError, UnicodeError, KeyError, TypeError, yaml.YAMLError):
+        return None
+
 def bundle(root):
     src = json.loads((root/"source.json").read_text())
     report = json.loads((root/"report.json").read_text())
@@ -25,6 +63,13 @@ def bundle(root):
     rtf = sum(t["rtf"] for t in tests)/len(tests)
     weights = path.read_bytes()
     digest = hashlib.sha256(weights).hexdigest()
+    src.pop("inferred_split_clips", None)
+    split = infer_split(root, src["clips"])
+    split_note = "Internal split counts unavailable."
+    if split is not None:
+        src["inferred_split_clips"] = split
+        split_note = ("Inferred from fit configuration: {train} training, "
+                      "{validation} validation, {test} test.").format(**split)
     card = f"""---
 language: [mn]
 pipeline_tag: text-to-speech
@@ -38,7 +83,9 @@ The mixed-reader training set can produce changes of voice or pronunciation.
 Do not distribute before listening and rights review.
 
 * Piper VITS, {name}, {result['bytes']} bytes. 22,050 Hz mono.
-* {src['clips']} clips, {src['seconds']:.1f} seconds. Dataset revision {src['revision']}.
+* Prepared before Piper's internal split and additional silence trimming: {src['clips']} clips, {src['seconds']:.1f} seconds.
+* {split_note}
+* Dataset revision {src['revision']}.
 * Mean CPU real-time factor {rtf:.4f} across three prompts on the export host.
 * Signal checks only. No intelligibility score.
 * SHA256 {digest}
