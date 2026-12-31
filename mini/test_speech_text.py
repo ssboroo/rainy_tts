@@ -10,6 +10,37 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_spell_simple_wildcard_filters(self):
+        self.assertEqual(prepare_speech("*.pdf файлууд"), "од цэг пи ди эф файлууд")
+        self.assertEqual(prepare_speech("Сонгох *.CSV."), "сонгох од цэг си эс ви.")
+        for raw in ("*.tar.gz", "*.K", "*.txt/зам", "x*.doc", "**.txt", "*.123"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
+    def test_drawing_units_and_initials(self):
+        for raw, expected in [
+            ("Өргөн [mm]", "өргөн миллиметр"),
+            ("Урт [cm].", "урт сантиметр."),
+            ("Даралт [MPa]", "даралт мегапаскаль"),
+            ("5 kPa", "таван килопаскаль"),
+            ("3 MPa", "гурван мегапаскаль"),
+            ("DXF зураг", "ди экс эф зураг"),
+            ("SVG дүрс", "эс ви жи дүрс"),
+            ("BIM загвар", "би ай эм загвар"),
+            ("ASMT файлыг нээх", "эй эс эм ти файлыг нээх"),
+            ("Del дар.", "дилит дар."),
+            ("Талбар (заавал бөглөх)", "талбар, заавал бөглөх"),
+            ("Зураг (3D загвар).", "зураг, гурван хэмжээст загвар."),
+            ("2D зураг", "хоёр хэмжээст зураг"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+                self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for raw in ("[mPa]", "3 mPa", "[MM]", "[mm/s]", "SVGZ", "a.DXF", "DXF2", "m", "P",
+                    "Буруу (12)", "Буруу (текст", "Зураг (3D2)", "Зураг (A)", "Delete"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_frame_and_sample_rates(self):
         for raw, expected in [
             ("24 fps", "секундэд хорин дөрвөн кадр"),

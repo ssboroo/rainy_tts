@@ -27,6 +27,9 @@ _COUNT = "тэг нэг хоёр гурван дөрвөн таван зурга
 _TENS = "тэг арав хорь гуч дөч тавь жар дал ная ер".split()
 _LINK = "тэг арван хорин гучин дөчин тавин жаран далан наян ерэн".split()
 _NAMES = {
+    "DXF": "ди экс эф", "SVG": "эс ви жи", "BIM": "би ай эм",
+    "ASMT": "эй эс эм ти",
+    "2D": "хоёр хэмжээст", "3D": "гурван хэмжээст",
     "УБ": "Улаанбаатар",
     "НҮБ": "Нэгдсэн Үндэстний Байгууллага",
     "МУИС": "Монгол Улсын Их Сургууль",
@@ -53,6 +56,7 @@ _UNIT = {
     "px": "пиксел", "pt": "пункт", "dpi": "ди пи ай",
     "mm": "миллиметр", "cm": "сантиметр", "°": "градус",
     "fps": "кадр",
+    "Pa": "паскаль", "kPa": "килопаскаль", "MPa": "мегапаскаль", "GPa": "гигапаскаль",
 }
 # Preserve unit spelling in the displayed text. Expand only after a quantity.
 for _symbols, _name, _endings in (
@@ -63,6 +67,7 @@ for _symbols, _name, _endings in (
         _UNIT[_symbol] = _name
         _UNIT.update({_symbol + suffix: _name + ending for suffix, ending in _endings.items()})
 _UNIT_PATTERN = "|".join(map(re.escape, sorted(_UNIT, key=len, reverse=True)))
+_NAMES.update({f"[{key}]": _UNIT[key] for key in ("mm", "cm", "Pa", "kPa", "MPa", "GPa")})
 _MODIFIERS = {
     "ctrl": "контрол", "control": "контрол", "shift": "шифт", "alt": "альт", "win": "вин",
     "cmd": "команд", "command": "команд", "opt": "опшн", "option": "опшн", "fn": "эф эн",
@@ -71,6 +76,7 @@ _LETTERS = dict(zip(
     "abcdefghijklmnopqrstuvwxyz",
     "эй би си ди ий эф жи эйч ай жэй кэй эл эм эн оу пи кью ар эс ти юү ви даблью экс уай зэд".split(),
 ))
+_FILE_FILTER = re.compile(r"(?<!\S)\*\.([a-zA-Z]{1,8})(?=[.,!?]?(?:\s|$))")
 _KEYS = {
     **{str(i): name for i, name in enumerate(_FINAL)},
     **_LETTERS, "pause": "пауз", "tab": "таб", "enter": "энтер",
@@ -86,7 +92,7 @@ _FUNCTION_KEY = r"f(?:[1-9]|1[0-9]|2[0-4])"
 _SHORTCUT = re.compile(
     r"(?<!\S)(?P<paren>\()?(?ai:(?P<modifiers>(?:(?:" + "|".join(_MODIFIERS) + r")"
     r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4})?(?P<key>(?(modifiers)(?:"
-    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY + r")|(?:esc|enter|" + _FUNCTION_KEY + r"))))"
+    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY + r")|(?:esc|enter|del|" + _FUNCTION_KEY + r"))))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
 )
 
@@ -175,9 +181,16 @@ def _expand(m):
 
 def prepare_speech(text):
     # Match raw key names before NFC can turn the Kelvin sign into K.
-    text = unicodedata.normalize("NFC", _SHORTCUT.sub(_speak_shortcut, text))
+    text = _SHORTCUT.sub(_speak_shortcut, text)
+    text = _FILE_FILTER.sub(
+        lambda m: "од цэг " + " ".join(_LETTERS[c] for c in m[1].lower()), text)
+    text = unicodedata.normalize("NFC", text)
+    # Keep spoken words in simple UI asides. Leave codes and unmatched
+    # parentheses untouched so unsupported strings still fail validation.
+    text = re.sub(r"(?<=\S)[ \t\u00a0]+\(((?:[23]D )?[А-Яа-яЁёӨөҮү]+(?: [А-Яа-яЁёӨөҮү]+)*)\)"
+                  r"(?=[.,!?]?(?:\s|$))", r", \1", text)
     for short, long in _NAMES.items():
-        text = re.sub(r"(?<!\S)" + short + r"(?=[.,!?]?(?:\s|$))", long, text)
+        text = re.sub(r"(?<!\S)" + re.escape(short) + r"(?=[.,!?]?(?:\s|$))", long, text)
     # Spaces between groups of digits can represent thousands or an identifier.
     if re.search(r"\d\s+\d", text):
         raise ValueError("Spell out grouped digits")
