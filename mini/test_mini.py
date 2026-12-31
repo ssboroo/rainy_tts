@@ -1,3 +1,6 @@
+from contextlib import redirect_stdout
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -154,5 +157,15 @@ class Tests(unittest.TestCase):
             graph=h.make_graph([h.make_node("Identity",["x"],["output"])],"fixture",inputs,[y],
                                [numpy_helper.from_array(signal,"x")])
             onnx.save(h.make_model(graph,ir_version=9,opset_imports=[h.make_opsetid("",15)]),p/"mini.onnx")
-            evaluate(p)
+            # run.sh shares stdout with the real training report. Keep the
+            # synthetic benchmark local to this test, including on failure.
+            with redirect_stdout(io.StringIO()):
+                evaluate(p)
+            report = json.loads((p/"report.json").read_text(encoding="utf8"))
+            for name in ("mini.onnx", "mini-int8.onnx"):
+                with self.subTest(model=name):
+                    self.assertNotIn("error", report[name])
+                    self.assertEqual(report[name]["bytes"], (p/name).stat().st_size)
+                    self.assertEqual([r["seconds"] for r in report[name]["tests"]],
+                                     [1.0] * len(PROMPTS))
             self.assertEqual(len(list(p.glob("*.wav"))),6)
