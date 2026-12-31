@@ -10,6 +10,22 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_hundredths_of_a_length(self):
+        for raw, expected in [
+            ("1.05 mm", "нэг бүхэл зууны таван миллиметр"),
+            ("2.40cm", "хоёр бүхэл зууны дөчин сантиметр"),
+            ("10.25\u00a0mm", "арван бүхэл зууны хорин таван миллиметр"),
+            ("0.01 cm", "тэг бүхэл зууны нэг сантиметр"),
+            ("12.00 mm", "арван хоёр бүхэл зууны тэг миллиметр"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+                self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for raw in ("1.05", "1.05.2 mm", "3.141 mm", "1.05 mm/s", "01.05 mm",
+                    "1.05 MM", "10.05 kg", "2.50%", "%.2f mm"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_metric_readback(self):
         for raw, spoken in [
             ("8 км-т очно.", "найман километрт очно."),

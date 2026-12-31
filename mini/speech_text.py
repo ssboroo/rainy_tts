@@ -111,7 +111,7 @@ _NUMBER = re.compile(
     r"|-(?P<clock_suffix>(?i:д|т|аас|ээс|оос|өөс))(?!\s+(?i:цаг(?:т|ийн|аас|тай)?)\b))?"
     r"|(?P<year>[1-9][0-9]{3})[ \t\u00a0]+(?P<year_unit>(?i:он(?:д|ы|оос|оор)?))"
     r"|(?P<pixels>[1-9][0-9]{3})[ \t\u00a0]*px"
-    r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]))?"
+    r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]{1,2}))?"
     rf"(?:[ \t\u00a0]*(?P<unit>{_UNIT_PATTERN}))?)(?=[.,!?]?(?:\s|$))"
 )
 
@@ -156,7 +156,13 @@ def _expand(m):
     if m["decimal"] is None:
         result = _words(int(m["number"]), count)
     else:
-        result = (_words(int(m["number"]), True) + " бүхэл аравны "
+        # Accept hundredths only on explicit lengths, never on bare numbers
+        # that could instead be identifiers, dates or version strings.
+        hundredths = len(m["decimal"]) == 2
+        if hundredths and m["unit"] not in {"mm", "cm"}:
+            raise ValueError("Expected a length in mm or cm")
+        fraction = "зууны" if hundredths else "аравны"
+        result = (_words(int(m["number"]), True) + " бүхэл " + fraction + " "
                   + _words(int(m["decimal"]), count))
     return result + (" " + _UNIT[m["unit"]] if m["unit"] else "")
 
