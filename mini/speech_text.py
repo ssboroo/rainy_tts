@@ -27,6 +27,7 @@ _COUNT = "тэг нэг хоёр гурван дөрвөн таван зурга
 _TENS = "тэг арав хорь гуч дөч тавь жар дал ная ер".split()
 _LINK = "тэг арван хорин гучин дөчин тавин жаран далан наян ерэн".split()
 _NAMES = {
+    "ASCII": "аски", "B-сплайн": "би сплайн",
     "CSV": "си эс ви",
     "DXF": "ди экс эф", "SVG": "эс ви жи", "BIM": "би ай эм",
     "ASMT": "эй эс эм ти",
@@ -185,13 +186,19 @@ def prepare_speech(text):
     text = _SHORTCUT.sub(_speak_shortcut, text)
     text = _FILE_FILTER.sub(
         lambda m: "од цэг " + " ".join(_LETTERS[c] for c in m[1].lower()), text)
+    # Single letters can also be IDs. Only read labeled components and
+    # direction names, before NFC maps the Kelvin sign to a Latin K.
+    text = re.sub(r"(?<!\S)(I,J,K|I,K|I)(?=[ \t\u00a0]+\([А-Яа-яЁёӨөҮү])",
+                  lambda m: ", ".join(_LETTERS[c.lower()] for c in m[1].split(",")), text)
+    text = re.sub(r"(?<!\S)(u/v|u|v)(?=[ \t\u00a0]+чиглэл(?:үүд)?(?=[.,!?]?(?:\s|$)))",
+                  lambda m: " ташуу зураас ".join(_LETTERS[c] for c in m[1].split("/")), text)
     text = unicodedata.normalize("NFC", text)
     # Keep spoken words in simple UI asides. Leave codes and unmatched
     # parentheses untouched so unsupported strings still fail validation.
     text = re.sub(r"(?<=\S)[ \t\u00a0]+\(((?:[23]D )?[А-Яа-яЁёӨөҮү]+(?: [А-Яа-яЁёӨөҮү]+)*)\)"
                   r"(?=[.,!?]?(?:\s|$))", r", \1", text)
     for short, long in _NAMES.items():
-        text = re.sub(r"(?<!\S)" + re.escape(short) + r"(?=[.,!?]?(?:\s|$))", long, text)
+        text = re.sub(r"(?<!\S)" + re.escape(short) + r"(?=(?:[.,!?]|\.\.\.|…)?(?:\s|$))", long, text)
     # Spaces between groups of digits can represent thousands or an identifier.
     if re.search(r"\d\s+\d", text):
         raise ValueError("Spell out grouped digits")

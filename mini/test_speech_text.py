@@ -10,6 +10,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_technical_labels_preserve_letter_order_and_boundaries(self):
+        for raw, expected in (
+            ("ASCII код.", "аски код."),
+            ("Шинэ B-сплайн...", "шинэ би сплайн..."),
+            ("u чиглэл", "юү чиглэл"),
+            ("v чиглэл", "ви чиглэл"),
+            ("Хоёр u/v чиглэл", "хоёр юү ташуу зураас ви чиглэл"),
+            ("I,J,K (вектор)", "ай, жэй, кэй, вектор"),
+            ("I,K (хавтгай)", "ай, кэй, хавтгай"),
+            ("I (эрчим)", "ай, эрчим"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+        for raw in ("ASCII2", "a.ASCII", "B-сплайн2", "u/v", "u файл", "v чиглэл2",
+                    "I", "I,J,K", "I,K (код2)", "J,I (вектор)", "I (дутуу"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_spreadsheet_labels_need_resolved_counts(self):
         self.assertEqual(prepare_speech("CSV файл."), "си эс ви файл.")
         self.assertEqual(prepare_speech("Хүснэгтийг CSV болгон хадгалах"),
