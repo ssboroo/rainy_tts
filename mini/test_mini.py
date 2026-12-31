@@ -90,6 +90,50 @@ class Tests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Only 0 usable"):
                 prepare([{"split": "withheld"}, {}], Path(tmp), 100)
 
+    def test_long_utterances_keep_full_text_and_require_alignment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            def row(size, pitch, seconds=11, **extra):
+                text = ("монгол хэл " * 20)[:size-2] + "а."
+                save(p/"input.wav", .07*np.sin(np.arange(RATE*seconds)*pitch))
+                return dict(split="train", text=text, duration_s=seconds, cer=.02,
+                            snr_db=29, audio={"bytes": (p/"input.wav").read_bytes()}, **extra)
+
+            short = row(160, .09)
+            long = row(161, .11, align_score=.90)
+            limit = row(200, .12, align_score=.95)
+            rejected = [row(201, .13, align_score=1.), row(180, .14),
+                        row(182, .15, seconds=3, align_score=.99),
+                        dict(limit, split="withheld"), dict(limit, cer=.07)]
+            rejected += [dict(long, align_score=a) for a in (.899, float("nan"), True, 1.01, None)]
+            with self.assertRaisesRegex(RuntimeError, "Only 0 usable"):
+                prepare(rejected, p, 100)
+            duplicate_audio = dict(long, text="б" + long["text"][1:])
+            duplicate_text = dict(limit, text=long["text"].upper())
+            with self.assertRaisesRegex(RuntimeError, "Only 3 usable"):
+                prepare([short, long, duplicate_audio, duplicate_text, limit], p, 100)
+            self.assertEqual(len(ids(limit["text"])), 403)
+
+    def test_long_clip_gate_counts_only_accepted_unique_recordings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            rows = []
+            for i, c in enumerate("абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя"):
+                save(p/"input.wav", .07*np.sin(np.arange(3*RATE)*(.08+i*.001)))
+                rows.append(dict(split="train", text="богино мөр "+c, duration_s=3,
+                                 cer=.01, snr_db=30, audio={"bytes": (p/"input.wav").read_bytes()}))
+            with self.assertRaisesRegex(RuntimeError, "Only 0 distinct long"):
+                prepare(rows, p, 100, min_long_clips=1)
+            self.assertFalse((p/"train.csv").exists())
+            save(p/"input.wav", .07*np.sin(np.arange(11*RATE)*.07))
+            text = "монгол хэл " * 16 + "юм."
+            item = dict(rows[0], text=text, duration_s=11, align_score=.91,
+                        audio={"bytes": (p/"input.wav").read_bytes()})
+            stats = prepare(rows + [item, item], p, 100, min_long_clips=1)
+            self.assertEqual(stats["long_clips"], 1)
+            last = (p/"train.csv").read_text(encoding="utf8").splitlines()[-1]
+            self.assertEqual(last.split("|")[1:], [text, " ".join(map(str, ids(text)))])
+
     def test_level_and_trim(self):
         wave=np.pad(.04*np.sin(np.arange(RATE*2)*.12), RATE)
         out=condition_audio(wave,4)

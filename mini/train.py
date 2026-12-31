@@ -40,12 +40,12 @@ def transcript_key(text):
     # Compare words without sentence punctuation, retaining word boundaries.
     return " ".join(text.translate(str.maketrans(".,?!-", "     ")).split())
 
-def prepare(rows, root, count):
+def prepare(rows, root, count, *, min_long_clips=0):
     import soundfile as sf
     from scipy.signal import resample_poly
     audio = root/"wav"
     audio.mkdir(parents=True,exist_ok=True)
-    lines, seconds = [], 0
+    lines, seconds, long_clips = [], 0, 0
     seen = {transcript_key(normalize(t)) for t in PROMPTS}
     audio_seen = set()
     for row in rows:
@@ -60,8 +60,14 @@ def prepare(rows, root, count):
                 continue
             t = normalize(row["text"])
             key = transcript_key(t)
-            if key in seen or not 5<=len(t)<=160:
+            if key in seen or not 5 <= len(t) <= 200:
                 continue
+            # The runtime accepts 403 IDs (two per character plus BOS/pad/EOS).
+            # Require explicit alignment evidence for the longer utterances.
+            if len(t) > 160:
+                alignment = row.get("align_score")
+                if type(alignment) not in (int, float) or not .90 <= alignment <= 1:
+                    continue
             audio_data = row.get("audio")
             if not isinstance(audio_data, dict) or not audio_data.get("bytes"):
                 continue
@@ -70,6 +76,10 @@ def prepare(rows, root, count):
                 continue
             x = resample_poly(x,RATE,sr)
             x = condition_audio(x, duration)
+            # Check the actual signal after trimming, not just the container
+            # duration. Keep a margin above the one-frame-per-ID minimum.
+            if len(t) > 160 and x.size // 256 < 2 * len(ids(t)):
+                continue
             # The trainer sees the leveled PCM, not the original float samples.
             digest = hashlib.sha256(pcm16(x)).digest()
             if digest in audio_seen:
@@ -82,13 +92,16 @@ def prepare(rows, root, count):
         seen.add(key)
         audio_seen.add(digest)
         seconds += x.size/RATE
+        long_clips += int(len(t) > 160)
         if len(lines)>=count:
             break
     if len(lines)<32:
         raise RuntimeError(f"Only {len(lines)} usable clips")
+    if long_clips < min_long_clips:
+        raise RuntimeError(f"Only {long_clips} distinct long clips after audio checks")
     (root/"train.csv").write_text("\n".join(lines)+"\n",encoding="utf8")
     (root/"map.json").write_text(json.dumps(MAP))
-    return {"clips":len(lines),"seconds":seconds,"credit":CREDIT}
+    return {"clips":len(lines),"long_clips":long_clips,"seconds":seconds,"credit":CREDIT}
 
 def fit(root, epochs):
     run = root/"fit"
@@ -140,7 +153,7 @@ if __name__=="__main__":
     ds = load_dataset(SOURCE, revision=data.sha, split="train", streaming=True).cast_column("audio",Audio(decode=False))
     root = Path("attempt").resolve()
     root.mkdir(exist_ok=False)
-    stats = prepare(ds,root,int(os.getenv("CLIPS","512")))
+    stats = prepare(ds,root,int(os.getenv("CLIPS","512")), min_long_clips=1)
     stats["revision"] = data.sha
     if stats["clips"] < int(os.getenv("MIN_CLIPS","32")):
         raise RuntimeError("Insufficient valid audio")
