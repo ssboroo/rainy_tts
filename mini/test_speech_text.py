@@ -10,6 +10,26 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_frame_and_sample_rates(self):
+        for raw, expected in [
+            ("24 fps", "секундэд хорин дөрвөн кадр"),
+            ("59.94fps", "секундэд тавин есөн бүхэл зууны ерэн дөрвөн кадр"),
+            ("Кадрын хурд: 23.98 fps.", "кадрын хурд, секундэд хорин гурван бүхэл зууны ерэн найман кадр."),
+            ("440 Hz", "дөрвөн зуун дөчин герц"),
+            ("8000Hz", "найман мянган герц"),
+            ("44100\u00a0Hz", "дөчин дөрвөн мянга зуун герц"),
+            ("96000 Hz", "ерэн зургаан мянган герц"),
+            ("192000 Hz", "зуун ерэн хоёр мянган герц"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+                self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for raw in ("25 FPS", "25 fps/s", "29.970 fps", "4.2.1 fps", "01 fps", "FPS",
+                    "48000", "48000 hz", "44100 KB", "12 000 Hz", "x8000Hz", "48000 Hz/s",
+                    "44.1 Hz", "0001 Hz", "%d Hz", "1000000 Hz", "24\nfps"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_hundredths_of_a_length(self):
         for raw, expected in [
             ("1.05 mm", "нэг бүхэл зууны таван миллиметр"),

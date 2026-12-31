@@ -52,6 +52,7 @@ _UNIT = {
     "ГБ": "гигабайт", "GB": "гигабайт",
     "px": "пиксел", "pt": "пункт", "dpi": "ди пи ай",
     "mm": "миллиметр", "cm": "сантиметр", "°": "градус",
+    "fps": "кадр",
 }
 # Preserve unit spelling in the displayed text. Expand only after a quantity.
 for _symbols, _name, _endings in (
@@ -111,6 +112,7 @@ _NUMBER = re.compile(
     r"|-(?P<clock_suffix>(?i:д|т|аас|ээс|оос|өөс))(?!\s+(?i:цаг(?:т|ийн|аас|тай)?)\b))?"
     r"|(?P<year>[1-9][0-9]{3})[ \t\u00a0]+(?P<year_unit>(?i:он(?:д|ы|оос|оор)?))"
     r"|(?P<pixels>[1-9][0-9]{3})[ \t\u00a0]*px"
+    r"|(?P<hertz>0|[1-9][0-9]{0,5})[ \t\u00a0]*Hz"
     r"|(?P<number>0|[1-9][0-9]{0,2})(?:\.(?P<decimal>[0-9]{1,2}))?"
     rf"(?:[ \t\u00a0]*(?P<unit>{_UNIT_PATTERN}))?)(?=[.,!?]?(?:\s|$))"
 )
@@ -119,7 +121,7 @@ _NUMBER = re.compile(
 def _words(n, count=False):
     if n >= 1000:
         thousands, remainder = divmod(n, 1000)
-        prefix = _COUNT[thousands] + " " if thousands > 1 else ""
+        prefix = _words(thousands, True) + " " if thousands > 1 else ""
         if remainder:
             return prefix + "мянга " + _words(remainder, count)
         return prefix + ("мянган" if count else "мянга")
@@ -139,6 +141,8 @@ def _expand(m):
         return _words(int(m["year"]), True) + " " + m["year_unit"].lower()
     if m["pixels"]:
         return _words(int(m["pixels"]), True) + " " + _UNIT["px"]
+    if m["hertz"]:
+        return _words(int(m["hertz"]), True) + " герц"
     if m["clock"]:
         h, minute = map(int, m["clock"].split(":"))
         unit = (m["clock_unit"] or "цаг").lower()
@@ -156,14 +160,16 @@ def _expand(m):
     if m["decimal"] is None:
         result = _words(int(m["number"]), count)
     else:
-        # Accept hundredths only on explicit lengths, never on bare numbers
+        # Accept hundredths only on explicit lengths or frame rates, not on numbers
         # that could instead be identifiers, dates or version strings.
         hundredths = len(m["decimal"]) == 2
-        if hundredths and m["unit"] not in {"mm", "cm"}:
-            raise ValueError("Expected a length in mm or cm")
+        if hundredths and m["unit"] not in {"mm", "cm", "fps"}:
+            raise ValueError("Expected a length or frame rate")
         fraction = "зууны" if hundredths else "аравны"
         result = (_words(int(m["number"]), True) + " бүхэл " + fraction + " "
                   + _words(int(m["decimal"]), count))
+    if m["unit"] == "fps":
+        result = "секундэд " + result
     return result + (" " + _UNIT[m["unit"]] if m["unit"] else "")
 
 
