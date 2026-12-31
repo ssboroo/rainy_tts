@@ -10,6 +10,15 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_spreadsheet_labels_need_resolved_counts(self):
+        self.assertEqual(prepare_speech("CSV файл."), "си эс ви файл.")
+        self.assertEqual(prepare_speech("Хүснэгтийг CSV болгон хадгалах"),
+                         "хүснэгтийг си эс ви болгон хадгалах")
+        self.assertEqual(prepare_speech("3 мөр нэмэх"), "гурван мөр нэмэх")
+        for raw in ("%n мөр нэмэх", "%Ln багана", "CSV2 файл", "файл.CSV"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_spell_simple_wildcard_filters(self):
         self.assertEqual(prepare_speech("*.pdf файлууд"), "од цэг пи ди эф файлууд")
         self.assertEqual(prepare_speech("Сонгох *.CSV."), "сонгох од цэг си эс ви.")
