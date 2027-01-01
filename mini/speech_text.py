@@ -31,6 +31,12 @@ _NAMES = {
     "ASCII": "аски", "B-сплайн": "би сплайн",
     "CSS": "си эс эс", "JSX": "жэй эс экс", "OBJ": "оу би жэй",
     "GNOME": "гном", "MIME": "майм", "Nautilus": "наутилус",
+    "HTTP": "эйч ти ти пи", "ID": "ай ди", "libgtop": "либ жи топ",
+    # Only expand variables inside a complete mathematical expression.
+    "e тооны x зэрэг": "е тооны икс зэрэг",
+    "Аравтын x зэрэг": "аравтын икс зэрэг",
+    "X тооны y зэрэг": "икс тооны игрек зэрэг",
+    "2-ын квадрат язгуур": "хоёрын квадрат язгуур",
     "Nautilus-ийн": "наутилусын",
     "'{'": "нээх угалзан хаалт", "'}'": "хаах угалзан хаалт",
     "SSL": "эс эс эл", "SQL": "эс кью эл", "SQL-ийн": "эс кью элийн",
@@ -223,7 +229,13 @@ def prepare_speech(text):
     text = re.sub(r"(?<!\S)(u/v|u|v)(?=[ \t\u00a0]+чиглэл(?:үүд)?(?=[.,!?]?(?:\s|$)))",
                   lambda m: " ташуу зураас ".join(_LETTERS[c] for c in m[1].split("/")), text)
     text = unicodedata.normalize("NFC", text)
-    asides = {"GROUP BY": "групп бай", "ZIP": "зип", "TAR.GZ": "тар цэг жи зэд"}
+    text = re.sub(r"(?<!\S)OK(?=[ \t\u00a0]+дар(?:на|ах|ж|аад)?\b)", "оу кэй", text)
+    text = re.sub(r"(?<!\S)X(?=[ \t\u00a0]+(?:системд|цонхны|серверийн)\b)", "экс", text)
+    text = re.sub(r"(?<!\S)root(?=[ \t\u00a0]+хэрэглэгчийн\b)", "рүүт", text)
+    asides = {"GROUP BY": "групп бай", "ZIP": "зип", "TAR.GZ": "тар цэг жи зэд",
+              "RSS": "ар эс эс", "nice утга": "найс утга"}
+    for base in (2, 8, 10, 16):
+        asides[f"суурь {base}"] = "суурь " + _words(base)
     for label, spoken in asides.items():
         text = re.sub(r"(?<!\S)\(" + re.escape(label) + r"\)(?=[.,!?]?(?:\s|$))",
                       f"({spoken})", text)

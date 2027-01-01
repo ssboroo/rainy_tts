@@ -12,6 +12,41 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_spoken_system_labels(self):
+        for raw, expected in (
+            ("Шинэ ID шалга.", "шинэ ай ди шалга."),
+            ("HTTP хүсэлт", "эйч ти ти пи хүсэлт"),
+            ("Хадгалаад OK дар.", "хадгалаад оу кэй дар."),
+            ("X серверийн төлөв", "экс серверийн төлөв"),
+            ("X системд холбогдох", "экс системд холбогдох"),
+            ("X цонхны тохиргоо", "экс цонхны тохиргоо"),
+            ("root хэрэглэгчийн эрх", "рүүт хэрэглэгчийн эрх"),
+            ("Төлөв (nice утга).", "төлөв, найс утга."),
+            ("Санах ой (RSS)", "санах ой, ар эс эс"),
+            ("libgtop сан", "либ жи топ сан"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+        for raw in ("ID3", "HTTP/2", "OK", "OK файл", "X төлөв", "root файл",
+                    "nice", "сан (RSS2)", "libgtop.so", "X серверийн2"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
+    def test_spoken_calculator_labels(self):
+        for base, name in ((2, "хоёр"), (8, "найм"), (10, "арав"), (16, "арван зургаа")):
+            self.assertEqual(prepare_speech(f"Гаралт (суурь {base})."), f"гаралт, суурь {name}.")
+        for raw, expected in (
+            ("Олох e тооны x зэрэг.", "олох е тооны икс зэрэг."),
+            ("Аравтын x зэрэг.", "аравтын икс зэрэг."),
+            ("Утга X тооны y зэрэг", "утга икс тооны игрек зэрэг"),
+            ("Олох 2-ын квадрат язгуур.", "олох хоёрын квадрат язгуур."),
+        ):
+            self.assertEqual(prepare_speech(raw), expected)
+        for raw in ("Утга (суурь 02)", "Утга (суурь 16А)", "Утга (суурь 10",
+                    "x зэрэг", "X тооны y зэрэг2", "e тооны x", "2-ын код"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_editing_keys_in_instructions(self):
         for key, spoken in (("Backspace", "бэкспэйс"), ("Delete", "дилит")):
             for phrase in ("товч", "товчийг дар", "дарна уу", "дар."):
