@@ -12,6 +12,40 @@ from train import PROMPTS, prepare, evaluate, condition_audio
 from voice import ids, check, RATE, save
 
 class Tests(unittest.TestCase):
+    def test_piper_preserves_cyrillic_ids(self):
+        import importlib.util
+        if importlib.util.find_spec("piper") is None:
+            self.skipTest("Optional Piper runtime not installed")
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from piper import PiperVoice
+        from piper.config import PhonemeType, PiperConfig
+        from voice import MAP, SCALES, as_piper
+
+        config = PiperConfig(256, 1, RATE, "mn", MAP, PhonemeType.TEXT)
+        engine = Mock()
+        engine.run.return_value = [np.zeros((1, 1, RATE), dtype=np.float32)]
+        original = PiperVoice(engine, config)
+        reader = as_piper(original)
+        self.assertIs(reader.session, original.session)
+        self.assertIsNot(reader.config, config)
+        for text in ("ЁЙ ӨҮ", "е\u0308и\u0306 өү", "Сайн байна уу?", "Хоёр цонх нээх."):
+            chunk, = reader.synthesize(text)
+            self.assertEqual(chunk.phoneme_ids, ids(text))
+            feed = engine.run.call_args.args[1]
+            self.assertEqual(feed["input"].tolist(), [ids(text)])
+            np.testing.assert_array_equal(feed["scales"], np.asarray(SCALES, dtype=np.float32))
+        engine.reset_mock()
+        for bad in ("а"*201, "Сайн %s", "АI", " "):
+            with self.assertRaises(ValueError):
+                list(reader.synthesize(bad))
+        engine.run.assert_not_called()
+        for changes in (dict(phoneme_id_map={**MAP, "й": MAP["и"]}),
+                        dict(sample_rate=16000), dict(num_speakers=2),
+                        dict(phoneme_type=PhonemeType.ESPEAK)):
+            with self.assertRaises(ValueError):
+                as_piper(PiperVoice(engine, replace(config, **changes)))
+
     @unittest.skipUnless(os.environ.get("MINI_CHECK_TRAINER") == "1",
                          "Requires the training dependencies installed by run.sh")
     def test_trainer_cli_initializes_without_fit(self):

@@ -24,6 +24,33 @@ def normalize(text):
 def ids(text):
     return [1, 0] + [v for c in normalize(text) for v in (MAP[c][0], 0)] + [2]
 
+def as_piper(voice):
+    """Wrap a loaded PiperVoice for synthesize() and synthesize_wav().
+
+    Piper's default TEXT mode decomposes й and ё. The model uses one ID
+    per NFC character. Keep the original session and configuration intact.
+    """
+    from dataclasses import replace
+    from piper import PiperVoice
+    from piper.config import PhonemeType
+
+    config = voice.config
+    if (config.phoneme_type != PhonemeType.TEXT or config.sample_rate != RATE
+            or config.num_speakers != 1 or config.num_symbols < len(MAP)
+            or config.phoneme_id_map != MAP
+            or any(type(v[0]) is not int for v in config.phoneme_id_map.values())):
+        raise ValueError("Incompatible Piper text configuration")
+
+    class CyrillicVoice(PiperVoice):
+        def phonemize(self, text):
+            phrase = normalize(text)
+            if len(phrase) > 200:
+                raise ValueError("Split text into shorter sentences")
+            return [list(phrase)]
+
+    return CyrillicVoice(session=voice.session, config=replace(
+        config, noise_scale=SCALES[0], length_scale=SCALES[1], noise_w_scale=SCALES[2]))
+
 def pcm16(samples):
     return (np.clip(samples, -1, 1)*32767).astype("<i2").tobytes()
 
