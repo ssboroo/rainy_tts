@@ -36,6 +36,7 @@ _NAMES = {
     "GNOME": "гном", "GNOME-ийн": "гномын", "MIME": "майм", "Nautilus": "наутилус",
     "JPEG": "жэй пэг", "PNG": "пи эн жи", "HTTPS": "эйч ти ти пи эс",
     "HTTP": "эйч ти ти пи", "ID": "ай ди", "libgtop": "либ жи топ",
+    "URL": "юү ар эл", "URI": "юү ар ай",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",
     "Аравтын x зэрэг": "аравтын икс зэрэг",
@@ -90,6 +91,11 @@ _UNIT = {
     "fps": "кадр",
     "Pa": "паскаль", "kPa": "килопаскаль", "MPa": "мегапаскаль", "GPa": "гигапаскаль",
 }
+# Accept explicit bytes per second, never bit rates or an arbitrary divisor.
+_BYTE_UNITS = ("KB", "MB", "GB", "КБ", "МБ", "ГБ")
+_BYTE_RATES = {unit + "/s": _UNIT[unit] for unit in _BYTE_UNITS}
+_UNIT.update(_BYTE_RATES)
+_NAMES.update({unit + "-аар": _UNIT[unit] + "аар" for unit in _BYTE_UNITS})
 # Preserve unit spelling in the displayed text. Expand only after a quantity.
 for _symbols, _name, _endings in (
     (("км", "km"), "километр", {"-т": "т", "-ийн": "ийн", "-ээс": "ээс", "-ээр": "ээр"}),
@@ -209,7 +215,7 @@ def _expand(m):
         fraction = "зууны" if hundredths else "аравны"
         result = (_words(int(m["number"]), True) + " бүхэл " + fraction + " "
                   + _words(int(m["decimal"]), count))
-    if m["unit"] == "fps":
+    if m["unit"] == "fps" or m["unit"] in _BYTE_RATES:
         result = "секундэд " + result
     return result + (" " + _UNIT[m["unit"]] if m["unit"] else "")
 

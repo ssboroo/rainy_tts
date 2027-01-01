@@ -12,6 +12,25 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_browser_labels_and_byte_rates(self):
+        for raw, spoken in (
+            ("URL оруулна уу.", "юү ар эл оруулна уу."),
+            ("URI шалгах", "юү ар ай шалгах"),
+            ("3 MB/s", "секундэд гурван мегабайт"),
+            ("Хурд 2.5МБ/s.", "хурд секундэд хоёр бүхэл аравны таван мегабайт."),
+            ("8 GB/s", "секундэд найман гигабайт"),
+            ("4 КБ/s", "секундэд дөрвөн килобайт"),
+            ("Хэмжээ МБ-аар", "хэмжээ мегабайтаар"),
+            ("Хэмжээ KB-аар", "хэмжээ килобайтаар"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for raw in ("3 Mb/s", "3 MB/min", "3 MB/s/s", "3 MB/S", "3 MB/s2",
+                    "URL2", "URL.exe", "URL://", "URI%s", "MB/s"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_image_and_protocol_terms(self):
         for raw, expected in (
             ("JPEG зураг.", "жэй пэг зураг."),
@@ -470,7 +489,7 @@ class TestPreview(unittest.TestCase):
                 self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
 
     def test_unit_boundaries(self):
-        for text in ("1.2.3MB", "2 Mb", "3 MB/s", "5%-биш", "5%6", "10MBps"):
+        for text in ("1.2.3MB", "2 Mb", "3 MB/ms", "5%-биш", "5%6", "10MBps"):
             with self.subTest(raw=text), self.assertRaises(ValueError):
                 prepare_speech(text)
         self.assertEqual(prepare_speech("МБ"), "мб")
