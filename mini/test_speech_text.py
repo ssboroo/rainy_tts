@@ -1,4 +1,5 @@
 import tempfile
+import wave
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -10,6 +11,37 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_preview_removes_dc_without_changing_sample_differences(self):
+        engine = Mock()
+        noise = np.random.default_rng(5).normal(0, .03, RATE)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, bias in enumerate((.01, -.02, 0.)):
+                raw = noise + bias
+                engine.run.return_value = [raw]
+                path = Path(tmp) / f"{i}.wav"
+                render(engine, "Намар.", path)
+                with wave.open(str(path), "rb") as src:
+                    pcm = np.frombuffer(src.readframes(src.getnframes()), "<i2").astype(np.int32)
+                self.assertLessEqual(abs(pcm.mean()), .5)
+                np.testing.assert_array_equal(np.diff(pcm), np.diff((raw * 32767).astype(np.int32)))
+
+    def test_dc_removal_never_wraps_a_peak(self):
+        engine = Mock()
+        raw = np.random.default_rng(7).normal(.05, .02, RATE)
+        raw[80] = -.98
+        engine.run.return_value = [raw]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "signal.wav"
+            with self.assertRaisesRegex(ValueError, "headroom"):
+                render(engine, "Зун.", path)
+            self.assertFalse(path.exists())
+
+    def test_sql_group_label(self):
+        self.assertEqual(prepare_speech("Бүлэг (GROUP BY)."), "бүлэг, групп бай.")
+        for raw in ("(GROUP BY2)", "(GROUP BY", "(GROUP BY %1)", "a(GROUP BY)"):
+            with self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_axis_and_key_readings_require_context(self):
         for raw, expected in (
             ("X тэнхлэг.", "экс тэнхлэг."),

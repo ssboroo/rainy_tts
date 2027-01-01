@@ -201,6 +201,7 @@ def prepare_speech(text):
     text = re.sub(r"(?<!\S)(u/v|u|v)(?=[ \t\u00a0]+чиглэл(?:үүд)?(?=[.,!?]?(?:\s|$)))",
                   lambda m: " ташуу зураас ".join(_LETTERS[c] for c in m[1].split("/")), text)
     text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"(?<!\S)\(GROUP BY\)(?=[.,!?]?(?:\s|$))", "(групп бай)", text)
     # Keep spoken words in simple UI asides. Leave codes and unmatched
     # parentheses untouched so unsupported strings still fail validation.
     text = re.sub(r"(?<=\S)[ \t\u00a0]+\(((?:[23]D )?[А-Яа-яЁёӨөҮү]+(?: [А-Яа-яЁёӨөҮү]+)*)\)"
@@ -303,8 +304,21 @@ def render(engine, text, output, *, length_scale=1.0):
         with wave.open(str(wav), "rb") as src:
             if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (1, 2, RATE):
                 raise ValueError("Unexpected audio format")
-            signal = np.frombuffer(src.readframes(src.getnframes()), "<i2") / 32768.
+            pcm = np.frombuffer(src.readframes(src.getnframes()), "<i2").astype(np.int32)
+        signal = pcm / 32768.
         result["frame_similarity"] = check_render(signal)
+        # Screen the original first so centering cannot hide clipping.
+        # A constant integer shift preserves all adjacent PCM differences.
+        offset = round(float(pcm.mean()))
+        if offset:
+            pcm -= offset
+            if pcm.min() < -32768 or pcm.max() > 32767:
+                raise ValueError("Insufficient headroom for DC removal")
+            check_render(pcm / 32768.)
+            with wave.open(str(wav), "wb") as dst:
+                dst.setparams((1, 2, RATE, 0, "NONE", ""))
+                dst.writeframes(pcm.astype("<i2").tobytes())
+        result["dc_removed_pcm16"] = offset
         # Include spaces and punctuation after expansion. This is a pace
         # diagnostic, not evidence that the words were actually spoken.
         result["chars_per_second"] = len(spoken) * RATE / signal.size
