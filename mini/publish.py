@@ -5,6 +5,27 @@ import math
 import sys
 from pathlib import Path
 from huggingface_hub import HfApi, CommitOperationAdd
+from voice import MAP, RATE, SCALES
+
+
+def runtime_config(config_bytes, map_bytes):
+    """Validate the text frontend and align a copy with the ONNX preview."""
+    config = json.loads(config_bytes)
+    if not isinstance(config, dict):
+        raise ValueError("Expected a voice configuration")
+    audio = config.get("audio")
+    symbols = config.get("num_symbols")
+    if (not isinstance(audio, dict) or audio.get("sample_rate") != RATE
+            or config.get("phoneme_type") != "text"
+            or type(config.get("num_speakers")) is not int or config["num_speakers"] != 1
+            or type(symbols) is not int or symbols < len(MAP)):
+        raise ValueError("Incompatible voice configuration")
+    for mapping in (json.loads(map_bytes), config.get("phoneme_id_map")):
+        # Python equality alone accepts booleans and floats as integer IDs.
+        if mapping != MAP or any(type(ids[0]) is not int for ids in mapping.values()):
+            raise ValueError("Unexpected character IDs")
+    config["inference"] = dict(zip(("noise_scale", "length_scale", "noise_w"), SCALES))
+    return json.dumps(config, indent=2, allow_nan=False).encode()
 
 def infer_split(root, clips):
     """Infer Piper split sizes only for a complete, single local fit.
@@ -96,12 +117,13 @@ Install numpy and onnxruntime. Spell out numbers and use the bundled frontend.
 
 {src['credit']}
 """
+    mapping = (root/"map.json").read_bytes()
+    config = runtime_config((root/"mini.onnx.json").read_bytes(), mapping)
     files = {"README.md":card.encode(), "model.onnx":weights,
              "voice.py":Path(__file__).with_name("voice.py").read_bytes(),
              "source.json":json.dumps(src,indent=2).encode(),
              "metrics.json":json.dumps(result,indent=2).encode(),
-             "map.json":(root/"map.json").read_bytes(),
-             "model.onnx.json":(root/"mini.onnx.json").read_bytes()}
+             "map.json":mapping, "model.onnx.json":config}
     return "mini-"+digest[:20], files
 
 def publish(api, root, prefix):

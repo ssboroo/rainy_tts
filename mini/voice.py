@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 
 RATE = 22050
+# ONNX input order: noise_scale, length_scale, noise_w.
+SCALES = (.5, 1., .4)
 ALPHABET = "_^$ абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя.,?!-"
 MAP = {ch: [i] for i, ch in enumerate(ALPHABET)}
 
@@ -43,7 +45,7 @@ def synth(session, text, path):
     start = time.perf_counter()
     x = session.run(None, {"input":np.array([seq],np.int64),
         "input_lengths":np.array([len(seq)],np.int64),
-        "scales":np.array([.5,1.,.4],np.float32)})[0].flatten()
+        "scales":np.array(SCALES,np.float32)})[0].flatten()
     elapsed = time.perf_counter()-start
     check(x)
     save(path,x)

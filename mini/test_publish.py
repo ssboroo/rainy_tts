@@ -4,7 +4,9 @@ import unittest
 from unittest.mock import Mock
 from types import SimpleNamespace
 from pathlib import Path
+import numpy as np
 from publish import bundle, infer_split, publish
+from voice import MAP, RATE, synth
 
 class Release(unittest.TestCase):
     def setUp(self):
@@ -29,11 +31,44 @@ class Release(unittest.TestCase):
         self.api.list_repo_refs.side_effect=lambda repo: SimpleNamespace(tags=[
             SimpleNamespace(name=self.api.create_tag.call_args.kwargs["tag"], target_commit="next")])
         for name, data in {"source.json":dict(clips=45,seconds=110,revision="rev",credit="FLEURS"),
-            "map.json":{}, "mini.onnx.json":{},
+            "map.json":MAP, "mini.onnx.json":dict(
+                audio=dict(sample_rate=RATE), phoneme_type="text", phoneme_id_map=MAP,
+                num_symbols=256, num_speakers=1, hop_length=256,
+                inference=dict(noise_scale=.667, length_scale=1., noise_w=.8)),
             "report.json":{"mini.onnx":dict(bytes=1000001,fits=True,tests=[dict(seconds=1,rtf=.7)]*3)}}.items():
             (self.p/name).write_text(json.dumps(data))
         (self.p/"mini.onnx").write_bytes(bytes(1000001))
         (self.p/"demo.wav").touch()
+
+    def test_published_config_matches_actual_inference(self):
+        original = (self.p/"mini.onnx.json").read_bytes()
+        _, files = bundle(self.p)
+        config = json.loads(files["model.onnx.json"])
+        self.assertEqual((self.p/"mini.onnx.json").read_bytes(), original)
+        self.assertEqual(config["hop_length"], 256)
+        self.assertEqual(config["phoneme_id_map"], json.loads(files["map.json"]))
+        engine = Mock()
+        engine.run.return_value = [.1*np.sin(.1*np.arange(RATE))]
+        synth(engine, "Жишээ.", self.p/"test.wav")
+        actual = engine.run.call_args.args[1]["scales"]
+        settings = [config["inference"][key] for key in ("noise_scale", "length_scale", "noise_w")]
+        np.testing.assert_array_equal(actual, np.asarray(settings, dtype=np.float32))
+
+    def test_reject_incompatible_frontend_before_creation(self):
+        path = self.p/"mini.onnx.json"
+        original = json.loads(path.read_bytes())
+        for key, value in (("audio", {"sample_rate": 16000}), ("phoneme_type", "espeak"),
+                           ("num_speakers", 2), ("num_symbols", len(MAP)-1),
+                           ("phoneme_id_map", {**MAP, "ө": MAP["о"]}),
+                           ("phoneme_id_map", {**MAP, "_": [False]})):
+            path.write_text(json.dumps({**original, key: value}))
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                publish(self.api, self.p, "test/release")
+        path.write_text(json.dumps(original))
+        (self.p/"map.json").write_text(json.dumps({**MAP, "ү": MAP["у"]}))
+        with self.assertRaises(ValueError):
+            publish(self.api, self.p, "test/release")
+        self.api.create_repo.assert_not_called()
 
     def fit_fixture(self):
         fit = self.p/"fit"/"version_0"
