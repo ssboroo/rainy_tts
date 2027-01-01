@@ -139,11 +139,17 @@ def prepare(rows, root, count, *, min_long_clips=0):
 
 def fit(root, epochs):
     run = root/"fit"
+    # Piper keys the cache by row and text, not by the checked PCM.
+    cache = root/"cache"
+    if cache.exists() and any(cache.iterdir()):
+        raise RuntimeError("Expected a fresh audio cache")
     args = [sys.executable,"-m","piper.train","fit","--seed_everything=42",
         "--data.voice_name=rainy-mini","--data.espeak_voice=mn",
         "--data.phoneme_type=text","--data.dataset_type=phoneme_ids",
         f"--data.csv_path={root/'train.csv'}",f"--data.audio_dir={root/'wav'}",
-        f"--data.cache_dir={root/'cache'}",f"--data.config_path={root/'mini.onnx.json'}",
+        # Preserve the exact boundaries checked for alignment and duplicates.
+        "--data.trim_silence=false",
+        f"--data.cache_dir={cache}",f"--data.config_path={root/'mini.onnx.json'}",
         f"--data.phonemes_path={root/'map.json'}","--data.batch_size=4",
         "--model.sample_rate=22050","--model.hidden_channels=96","--model.inter_channels=96",
         "--model.filter_channels=384","--model.n_layers=4","--model.upsample_initial_channel=128",

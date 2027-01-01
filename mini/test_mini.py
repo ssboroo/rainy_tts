@@ -8,10 +8,39 @@ from pathlib import Path
 import numpy as np
 import onnx
 from onnx import TensorProto as T, helper as h, numpy_helper
-from train import PROMPTS, prepare, evaluate, condition_audio
+from train import PROMPTS, prepare, evaluate, condition_audio, fit
 from voice import ids, check, RATE, save
 
 class Tests(unittest.TestCase):
+    def fit_command(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/"fit").mkdir()
+            (root/"fit"/"test.ckpt").touch()
+            with patch("train.subprocess.run") as run:
+                fit(root, 1)
+            return run.call_args_list[0].args[0]
+
+    def test_fit_keeps_checked_audio(self):
+        # A second VAD pass could merge different endings or leave too
+        # few spectrogram frames for the IDs already written to the CSV.
+        command = self.fit_command()
+        self.assertEqual(command[2:4], ["piper.train", "fit"])
+        self.assertEqual([arg for arg in command if arg.startswith("--data.trim_silence")],
+                         ["--data.trim_silence=false"])
+
+    def test_fit_rejects_stale_audio_cache(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/"cache").mkdir()
+            (root/"cache"/"old.audio.pt").touch()
+            with patch("train.subprocess.run") as run:
+                with self.assertRaisesRegex(RuntimeError, "cache"):
+                    fit(root, 1)
+                run.assert_not_called()
+
     def test_piper_preserves_cyrillic_ids(self):
         import importlib.util
         if importlib.util.find_spec("piper") is None:
@@ -56,16 +85,20 @@ class Tests(unittest.TestCase):
             pass
 
         class Data(LightningDataModule):
-            pass
+            def __init__(self, trim_silence: bool = True):
+                super().__init__()
+                self.trim_silence = trim_silence
 
         # Exercise the real parser and its instantiators before downloading data.
         cli = LightningCLI(
             Model, Data, run=False, seed_everything_default=42,
             args=["--trainer.accelerator=cpu", "--trainer.logger=false",
-                  "--trainer.enable_checkpointing=false"],
+                  "--trainer.enable_checkpointing=false",
+                  *(arg for arg in self.fit_command() if arg.startswith("--data.trim_silence="))],
         )
         self.assertIsInstance(cli.model, Model)
         self.assertIsInstance(cli.datamodule, Data)
+        self.assertIs(cli.datamodule.trim_silence, False)
 
     def test_keep_better_aligned_take_only_after_all_checks(self):
         with tempfile.TemporaryDirectory() as tmp:

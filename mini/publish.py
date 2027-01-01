@@ -104,7 +104,7 @@ The mixed-reader training set can produce changes of voice or pronunciation.
 Do not distribute before listening and rights review.
 
 * Piper VITS, {name}, {result['bytes']} bytes. 22,050 Hz mono.
-* Prepared before Piper's internal split and additional silence trimming: {src['clips']} clips, {src['seconds']:.1f} seconds.
+* Prepared WAVs before Piper's internal split: {src['clips']} clips, {src['seconds']:.1f} seconds.
 * {split_note}
 * Dataset revision {src['revision']}.
 * Mean CPU real-time factor {rtf:.4f} across three prompts on the export host.
