@@ -12,6 +12,31 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_technical_names_in_spoken_translations(self):
+        for raw, expected in (
+            ("SQL хүсэлт.", "эс кью эл хүсэлт."),
+            ("SQL-ийн тохиргоо", "эс кью элийн тохиргоо"),
+            ("SSL холболт", "эс эс эл холболт"),
+            ("MySQL сервер", "май эс кью эл сервер"),
+            ("InnoDB-ийн төлөв", "инно ди бигийн төлөв"),
+            ("CSS засах", "си эс эс засах"),
+            ("OBJ файл", "оу би жэй файл"),
+            ("'{' эсвэл JSX элемент", "нээх угалзан хаалт эсвэл жэй эс экс элемент"),
+            ("'}' дутуу.", "хаах угалзан хаалт дутуу."),
+            ("UTF-8 код", "юү ти эф найм код"),
+            ("UTF-16 код", "юү ти эф арван зургаа код"),
+            ("UTF-32BE код", "юү ти эф гучин хоёр би ий код"),
+            ("UTF-16LE код", "юү ти эф арван зургаа эл ий код"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+                self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for bad in ("SQL2", "NoSQL", "sql", "SSl", "MySQL.exe", "InnoDB_1",
+                    "CSS3", "OBJ.txt", "UTF-08", "UTF-8LE", "UTF-16LE2",
+                    "{", "'{0}'", "{APP_NAME}", "'{'JSX", "SSL %0"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_archive_format_asides(self):
         self.assertEqual(prepare_speech("Сонголт (ZIP)."), "сонголт, зип.")
         self.assertEqual(prepare_speech("Багц (TAR.GZ)"), "багц, тар цэг жи зэд")
