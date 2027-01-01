@@ -30,7 +30,11 @@ _NAMES = {
     "(=)": "тэнцүүгийн тэмдэг",
     "ASCII": "аски", "B-сплайн": "би сплайн",
     "CSS": "си эс эс", "JSX": "жэй эс экс", "OBJ": "оу би жэй",
-    "GNOME": "гном", "MIME": "майм", "Nautilus": "наутилус",
+    # Expand the full title before the desktop name inside it.
+    "Eye of GNOME": "ай ов гном", "Eye of GNOME-ийн": "ай ов гномын",
+    "Eye of Gnome": "ай ов гном", "Eye of Gnome-ийн": "ай ов гномын",
+    "GNOME": "гном", "GNOME-ийн": "гномын", "MIME": "майм", "Nautilus": "наутилус",
+    "JPEG": "жэй пэг", "PNG": "пи эн жи", "HTTPS": "эйч ти ти пи эс",
     "HTTP": "эйч ти ти пи", "ID": "ай ди", "libgtop": "либ жи топ",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",

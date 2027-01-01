@@ -12,6 +12,23 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_image_and_protocol_terms(self):
+        for raw, expected in (
+            ("JPEG зураг.", "жэй пэг зураг."),
+            ("PNG зураг.", "пи эн жи зураг."),
+            ("HTTPS холболт", "эйч ти ти пи эс холболт"),
+            ("GNOME-ийн цэс", "гномын цэс"),
+            ("Eye of GNOME нээх", "ай ов гном нээх"),
+            ("Eye of GNOME-ийн цонх", "ай ов гномын цонх"),
+            ("Eye of Gnome-ийн цэс", "ай ов гномын цэс"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+        for bad in ("JPEG2000 зураг", "PNG.exe", "HTTPS://", "GNOME-ийн2",
+                    "Eye of KDE", "JPEG %s", "PNG {file}"):
+            with self.subTest(raw=bad), self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_spoken_system_labels(self):
         for raw, expected in (
             ("Шинэ ID шалга.", "шинэ ай ди шалга."),
