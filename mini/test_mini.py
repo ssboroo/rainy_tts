@@ -11,6 +11,50 @@ from train import PROMPTS, prepare, evaluate, condition_audio
 from voice import ids, check, RATE, save
 
 class Tests(unittest.TestCase):
+    def test_keep_better_aligned_take_only_after_all_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            def row(pitch, cer, alignment, text="дуу шалгах"):
+                save(p/"input.wav", .08*np.sin(np.arange(3*RATE)*pitch))
+                return dict(split="train", text=text, duration_s=3, cer=cer,
+                            snr_db=29, align_score=alignment,
+                            audio={"bytes": (p/"input.wav").read_bytes()})
+
+            first = row(.09, .045, .91)
+            best = row(.11, .03, .95, "Дуу шалгах!")
+            other = row(.13, .01, .99, "өөр мөр")
+            for case, rows in enumerate((
+                [first, best, other], [best, first, other],
+                [first, other, dict(best, audio=other["audio"]), best,
+                 row(.14, .04, .96), row(.15, .02, .92),
+                 dict(first, text="давхардсан дуу"), dict(first, split="withheld", cer=0, align_score=1)],
+            )):
+                root = p/str(case)
+                with self.assertRaisesRegex(RuntimeError, "Only 2 usable"):
+                    prepare(rows, root, 10)
+                current = (root/"wav"/"000000.wav").read_bytes()
+                if case == 0:
+                    expected = current
+                self.assertEqual(current, expected)
+
+    def test_duration_and_uncertain_transcripts_require_alignment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            def row(seconds, cer=.03, **kwargs):
+                save(p/"input.wav", .08*np.sin(np.arange(seconds*RATE)*.11))
+                return dict(split="train", text="өгүүлбэр шалгах", duration_s=seconds,
+                            cer=cer, snr_db=30, audio={"bytes": (p/"input.wav").read_bytes()},
+                            **kwargs)
+            for n, item in enumerate([row(13), row(13, align_score=.89),
+                                     row(15, align_score=.98), row(4, .055, align_score=.81),
+                                     row(3, .055), row(3, .055, align_score=True),
+                                     dict(row(3, align_score=.94), text="а" * 160)]):
+                with self.subTest(n=n), self.assertRaisesRegex(RuntimeError, "Only 0 usable"):
+                    prepare([item], p, 10)
+            for item in (row(14, align_score=.9), row(4, .06, align_score=.9)):
+                with self.assertRaisesRegex(RuntimeError, "Only 1 usable"):
+                    prepare([item], p, 10)
+
     def test_letters(self):
         self.assertEqual(ids(" ЁЙ  ӨҮ "),ids("ёй өү"))
         self.assertEqual(len({tuple(ids(c)) for c in "оөуүиеёй"}),8)
@@ -132,7 +176,13 @@ class Tests(unittest.TestCase):
             text = "монгол хэл " * 16 + "юм."
             item = dict(rows[0], text=text, duration_s=11, align_score=.91,
                         audio={"bytes": (p/"input.wav").read_bytes()})
-            stats = prepare(rows + [item, item], p, 100, min_long_clips=1)
+            save(p/"input.wav", .07*np.sin(np.arange(13*RATE)*.08))
+            better = dict(item, duration_s=13, align_score=.95, cer=.01,
+                          audio={"bytes": (p/"input.wav").read_bytes()})
+            stats = prepare(rows + [item, item, better], p, 100, min_long_clips=1)
+            self.assertEqual(stats["improved_takes"], 1)
+            self.assertEqual(stats["over_12s"], 1)
+            self.assertEqual(stats["seconds"], 35*3 + 13)
             self.assertEqual(stats["long_clips"], 1)
             last = (p/"train.csv").read_text(encoding="utf8").splitlines()[-1]
             self.assertEqual(last.split("|")[1:], [text, " ".join(map(str, ids(text)))])

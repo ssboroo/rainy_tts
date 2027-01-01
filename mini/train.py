@@ -13,11 +13,12 @@ SOURCE = "btsee/fleurs-mn"
 CREDIT = "Google FLEURS mn_mn via https://huggingface.co/datasets/btsee/fleurs-mn (btsee), https://creativecommons.org/licenses/by/4.0/ . Filtered, normalized, resampled and used for experimental training."
 PROMPTS = ["Өглөөний мэнд.", "Өнөөдөр Улаанбаатарт цаг агаар ямар байна вэ?", "Таны хүссэн файлыг хадгаллаа."]
 LIMIT = 50_000_000
+MAX_SECONDS = 14
 
 def condition_audio(x, duration):
     """Reject bad alignment metadata and level voiced clips without clipping peaks."""
     check(x)
-    if not 2 <= x.size / RATE <= 12 or abs(x.size / RATE - duration) > .25:
+    if not 2 <= x.size / RATE <= MAX_SECONDS or abs(x.size / RATE - duration) > .25:
         raise ValueError("duration mismatch")
     x = x - x.mean()
     # Retain a short margin around speech, even for quiet starts and ends.
@@ -45,8 +46,9 @@ def prepare(rows, root, count, *, min_long_clips=0):
     from scipy.signal import resample_poly
     audio = root/"wav"
     audio.mkdir(parents=True,exist_ok=True)
-    lines, seconds, long_clips = [], 0, 0
-    seen = {transcript_key(normalize(t)) for t in PROMPTS}
+    selected = {}
+    alternatives = {}
+    reserved = {transcript_key(normalize(t)) for t in PROMPTS}
     audio_seen = set()
     for row in rows:
         # The outer dataset partition also contains evaluation material.
@@ -56,18 +58,28 @@ def prepare(rows, root, count, *, min_long_clips=0):
         try:
             cer, snr, duration = (float(row.get(k)) for k in ("cer","snr_db","duration_s"))
             if not (np.isfinite([cer,snr,duration]).all() and 0<=cer<=.06
-                    and snr>=20 and 2<=duration<=12):
+                    and snr>=20 and 2<=duration<=MAX_SECONDS):
                 continue
             t = normalize(row["text"])
             key = transcript_key(t)
-            if key in seen or not 5 <= len(t) <= 200:
+            if key in reserved or not 5 <= len(t) <= 200:
                 continue
-            # The runtime accepts 403 IDs (two per character plus BOS/pad/EOS).
-            # Require explicit alignment evidence for the longer utterances.
-            if len(t) > 160:
-                alignment = row.get("align_score")
-                if type(alignment) not in (int, float) or not .90 <= alignment <= 1:
+            alignment = row.get("align_score")
+            if type(alignment) not in (int, float) or not 0 <= alignment <= 1:
+                alignment = None
+            if len(t) > 160 or duration > 12 or cer > .05:
+                if alignment is None or alignment < .90:
                     continue
+            # Replace a take only on comparable evidence with no regression
+            # in either transcript metric. Ties keep the original recording.
+            previous = selected.get(key)
+            if previous is not None:
+                index, old_cer, old_alignment, *_ = previous
+                if (alignment is None or old_alignment is None or cer > old_cer
+                        or alignment < old_alignment or (cer, alignment) == (old_cer, old_alignment)):
+                    continue
+            else:
+                index = len(selected)
             audio_data = row.get("audio")
             if not isinstance(audio_data, dict) or not audio_data.get("bytes"):
                 continue
@@ -75,10 +87,12 @@ def prepare(rows, root, count, *, min_long_clips=0):
             if x.ndim!=1:
                 continue
             x = resample_poly(x,RATE,sr)
+            if x.size > 12 * RATE and (alignment is None or alignment < .90):
+                continue
             x = condition_audio(x, duration)
             # Check the actual signal after trimming, not just the container
             # duration. Keep a margin above the one-frame-per-ID minimum.
-            if len(t) > 160 and x.size // 256 < 2 * len(ids(t)):
+            if x.size // 256 < len(ids(t)) * (2 if len(t) > 160 else 1):
                 continue
             # The trainer sees the leveled PCM, not the original float samples.
             digest = hashlib.sha256(pcm16(x)).digest()
@@ -86,22 +100,42 @@ def prepare(rows, root, count, *, min_long_clips=0):
                 continue
         except (ValueError, TypeError, sf.LibsndfileError):
             continue
-        filename = f"{len(lines):06}.wav"
+        filename = f"{index:06}.wav"
+        line = filename+"|"+t+"|"+" ".join(map(str,ids(t)))
+        take = (index, cer, alignment, line, x.size, len(t) > 160)
+        if previous is not None:
+            # A later unique transcript may need this very recording.
+            # Reserve first choices before committing any replacements.
+            if key in alternatives:
+                prior = alternatives[key][0]
+                if cer > prior[1] or alignment < prior[2] or (cer, alignment) == prior[1:3]:
+                    continue
+            alternatives[key] = (take, digest, x)
+            continue
         save(audio/filename,x)
-        lines.append(filename+"|"+t+"|"+" ".join(map(str,ids(t))))
-        seen.add(key)
+        selected[key] = take
         audio_seen.add(digest)
-        seconds += x.size/RATE
-        long_clips += int(len(t) > 160)
-        if len(lines)>=count:
+        if len(selected)>=count:
             break
+    replacements = 0
+    for key, (take, digest, x) in alternatives.items():
+        if digest not in audio_seen:
+            save(audio/f"{take[0]:06}.wav", x)
+            selected[key] = take
+            audio_seen.add(digest)
+            replacements += 1
+    lines = [take[3] for take in selected.values()]
+    seconds = sum(take[4] for take in selected.values()) / RATE
+    long_clips = sum(take[5] for take in selected.values())
     if len(lines)<32:
         raise RuntimeError(f"Only {len(lines)} usable clips")
     if long_clips < min_long_clips:
         raise RuntimeError(f"Only {long_clips} distinct long clips after audio checks")
     (root/"train.csv").write_text("\n".join(lines)+"\n",encoding="utf8")
     (root/"map.json").write_text(json.dumps(MAP))
-    return {"clips":len(lines),"long_clips":long_clips,"seconds":seconds,"credit":CREDIT}
+    return {"clips":len(lines),"long_clips":long_clips,"seconds":seconds,"credit":CREDIT,
+            "improved_takes": replacements,
+            "over_12s": sum(take[4] > 12 * RATE for take in selected.values())}
 
 def fit(root, epochs):
     run = root/"fit"
@@ -157,6 +191,8 @@ if __name__=="__main__":
     stats["revision"] = data.sha
     if stats["clips"] < int(os.getenv("MIN_CLIPS","32")):
         raise RuntimeError("Insufficient valid audio")
+    if not (stats["over_12s"] and stats["improved_takes"]):
+        raise RuntimeError("No verified change in both recording selection and length coverage")
     stats["epochs"] = int(os.getenv("EPOCHS","10"))
     print(stats,flush=True)
     (root/"source.json").write_text(json.dumps(stats,indent=2))
