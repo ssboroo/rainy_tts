@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from speech_text import calibrate_slowdown, prepare_speech, check_render, render, shared_periodicity
+from speech_text import preview_periodic_residual
 from voice import RATE, ids, normalize
 
 
@@ -466,6 +467,36 @@ class TestPreview(unittest.TestCase):
         self.assertAlmostEqual(shared_periodicity(noisy, 255), 0, delta=.005)
         varied = (x * (1 + i/20) + .04 for i, x in enumerate(noisy))
         self.assertAlmostEqual(shared_periodicity(varied), shared_periodicity(noisy))
+
+    def test_residual_on_separate_previews_preserves_pauses(self):
+        rng = np.random.default_rng(33)
+        tone = np.sin(2 * np.pi * np.arange(256) / 256) * .025
+        def example():
+            return (rng.normal(0, .05, (110, 256)) + tone).ravel()
+        refs = [example() for _ in range(5)]
+        targets = [example() for _ in range(4)]
+        for x in targets:
+            x[3000:6000] = 0
+        originals = np.copy(targets)
+        before, after, residuals = preview_periodic_residual(iter(refs), targets)
+        np.testing.assert_array_equal(targets, originals)
+        self.assertGreater(before, .05)
+        self.assertLess(abs(after), before / 5)
+        for x, y in zip(targets, residuals):
+            self.assertEqual(x.shape, y.shape)
+            np.testing.assert_array_equal(y[3000:6000], 0)
+            np.testing.assert_array_equal(y[[0, -1]], x[[0, -1]])
+
+    def test_residual_rejects_leakage_and_partial_frames(self):
+        rng = np.random.default_rng(61)
+        group = [rng.normal(0, .03, 256 * 60) for _ in range(6)]
+        refs, targets = group[:3], group[3:]
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            preview_periodic_residual(refs, [*targets, refs[1].copy()])
+        with self.assertRaisesRegex(ValueError, "complete frames"):
+            preview_periodic_residual(refs, [*targets, targets[0][1:]])
+        with self.assertRaisesRegex(ValueError, "No common"):
+            preview_periodic_residual([refs[0], -refs[0], refs[1]], targets)
 
     def test_invalid_preview_group(self):
         a = np.random.default_rng(51).normal(0, .03, RATE)

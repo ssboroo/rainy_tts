@@ -285,6 +285,60 @@ def shared_periodicity(previews, hop=256):
     return float(2 * cross / (hop * count * (count - 1)))
 
 
+def preview_periodic_residual(calibration, held_out):
+    """A/B diagnostic for a phase-locked buzz. Never used by render().
+
+    Pass disjoint phrases synthesized at the same gain, untrimmed. Estimate
+    the repeating component only from calibration. The returned copies can
+    still contain noise or lose speech. Listen alongside the originals.
+    """
+    hop = 256
+    seen = set()
+
+    def collect(group):
+        signals = []
+        for samples in group:
+            x = np.asarray(samples, dtype=np.float64)
+            check_render(x, hop)
+            if x.size % hop or np.max(np.abs(x)) > 1:
+                raise ValueError("Expected complete frames of normalized PCM")
+            digest = sha256(x.tobytes()).digest()
+            if digest in seen:
+                raise ValueError("Duplicate or overlapping preview")
+            seen.add(digest)
+            signals.append(x)
+        return signals
+
+    refs = collect(calibration)
+    targets = collect(held_out)
+    if shared_periodicity(refs, hop) <= 0:
+        raise ValueError("No common calibration component")
+    before = shared_periodicity(targets, hop)
+    profiles = [x.reshape(-1, hop).mean(axis=0) for x in refs]
+    pattern = np.mean(profiles, axis=0)
+    pattern -= pattern.mean()
+    level = pattern.std()
+    if level < 1 / 32768:
+        raise ValueError("Component below PCM resolution")
+
+    residuals = []
+    for x in targets:
+        frames = x.reshape(-1, hop)
+        # Unconditional subtraction adds a tone in pauses. Fade the
+        # correction from half to 2.5 times the estimated noise level.
+        gain = np.clip((frames.std(axis=1) / level - .5) / 2, 0, 1)
+        centers = np.arange(len(frames)) * hop + hop // 2
+        weight = np.interp(np.arange(x.size), np.r_[0, centers, x.size - 1],
+                           np.r_[0., gain, 0.])
+        weight[x == 0] = 0
+        y = x - (weight.reshape(-1, hop) * pattern).ravel()
+        if np.max(np.abs(y)) > 1:
+            raise ValueError("Insufficient headroom for residual")
+        check_render(y, hop)
+        residuals.append(y)
+    return before, shared_periodicity(residuals, hop), residuals
+
+
 class _PreviewPace:
     """Adjust only the duration input, including for older standalone runtimes."""
 
