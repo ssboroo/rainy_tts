@@ -11,6 +11,14 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_archive_format_asides(self):
+        self.assertEqual(prepare_speech("Сонголт (ZIP)."), "сонголт, зип.")
+        self.assertEqual(prepare_speech("Багц (TAR.GZ)"), "багц, тар цэг жи зэд")
+        for raw in ("Багц (ZIP", "Багц (zip)", "Багц (TARXGZ)", "Багц (TAR.GZ2)",
+                    "Багц (ZIP) %v", "Багц (ZIP)-ийг", "Багц(ZIP)", "Багц.ZIP"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_uv_channel_labels(self):
         for raw, expected in (
             ("UV суваг.", "юү ви суваг."),

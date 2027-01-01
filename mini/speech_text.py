@@ -205,7 +205,10 @@ def prepare_speech(text):
     text = re.sub(r"(?<!\S)(u/v|u|v)(?=[ \t\u00a0]+чиглэл(?:үүд)?(?=[.,!?]?(?:\s|$)))",
                   lambda m: " ташуу зураас ".join(_LETTERS[c] for c in m[1].split("/")), text)
     text = unicodedata.normalize("NFC", text)
-    text = re.sub(r"(?<!\S)\(GROUP BY\)(?=[.,!?]?(?:\s|$))", "(групп бай)", text)
+    asides = {"GROUP BY": "групп бай", "ZIP": "зип", "TAR.GZ": "тар цэг жи зэд"}
+    for label, spoken in asides.items():
+        text = re.sub(r"(?<!\S)\(" + re.escape(label) + r"\)(?=[.,!?]?(?:\s|$))",
+                      f"({spoken})", text)
     # Keep spoken words in simple UI asides. Leave codes and unmatched
     # parentheses untouched so unsupported strings still fail validation.
     text = re.sub(r"(?<=\S)[ \t\u00a0]+\(((?:[23]D )?[А-Яа-яЁёӨөҮү]+(?: [А-Яа-яЁёӨөҮү]+)*)\)"
