@@ -12,8 +12,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_editing_keys_in_instructions(self):
+        for key, spoken in (("Backspace", "бэкспэйс"), ("Delete", "дилит")):
+            for phrase in ("товч", "товчийг дар", "дарна уу", "дар."):
+                self.assertEqual(prepare_speech(f"{key} {phrase}"), f"{spoken} {phrase}")
+            self.assertEqual(prepare_speech(f"Устгах ({key})"), f"устгах {spoken}")
+        self.assertEqual(prepare_speech("Backspace эсвэл Delete дар"), "бэкспэйс эсвэл дилит дар")
+        for bad in ("Delete", "Delete файл", "Delete.txt", "Backspace+X", "MyBackspace дар"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_technical_names_in_spoken_translations(self):
         for raw, expected in (
+            ("GNOME тохиргоо", "гном тохиргоо"),
+            ("MIME шалгах", "майм шалгах"),
+            ("Nautilus нээх", "наутилус нээх"),
+            ("Nautilus-ийн цэс", "наутилусын цэс"),
+            ("SSL-ийн төлөв", "эс эс элийн төлөв"),
+            ("MySQL-ийн төлөв", "май эс кью элийн төлөв"),
             ("SQL хүсэлт.", "эс кью эл хүсэлт."),
             ("SQL-ийн тохиргоо", "эс кью элийн тохиргоо"),
             ("SSL холболт", "эс эс эл холболт"),

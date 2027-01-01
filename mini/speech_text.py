@@ -30,9 +30,12 @@ _NAMES = {
     "(=)": "тэнцүүгийн тэмдэг",
     "ASCII": "аски", "B-сплайн": "би сплайн",
     "CSS": "си эс эс", "JSX": "жэй эс экс", "OBJ": "оу би жэй",
+    "GNOME": "гном", "MIME": "майм", "Nautilus": "наутилус",
+    "Nautilus-ийн": "наутилусын",
     "'{'": "нээх угалзан хаалт", "'}'": "хаах угалзан хаалт",
     "SSL": "эс эс эл", "SQL": "эс кью эл", "SQL-ийн": "эс кью элийн",
     "MySQL": "май эс кью эл", "InnoDB": "инно ди би",
+    "SSL-ийн": "эс эс элийн", "MySQL-ийн": "май эс кью элийн",
     "InnoDB-ийн": "инно ди бигийн",
     "CSV": "си эс ви",
     "DXF": "ди экс эф", "SVG": "эс ви жи", "BIM": "би ай эм",
@@ -111,7 +114,10 @@ _FUNCTION_KEY = r"f(?:[1-9]|1[0-9]|2[0-4])"
 _SHORTCUT = re.compile(
     r"(?<!\S)(?P<paren>\()?(?ai:(?P<modifiers>(?:(?:" + "|".join(_MODIFIERS) + r")"
     r"[ \t\u00a0]*\+[ \t\u00a0]*){1,4})?(?P<key>(?(modifiers)(?:"
-    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY + r")|(?:esc|enter|del|" + _FUNCTION_KEY + r"))))"
+    + "|".join(map(re.escape, _KEYS)) + "|" + _FUNCTION_KEY
+    # Delete may be a menu action. Require a parenthesized label or key context.
+    + r")|(?:esc|enter|del|backspace|delete(?=\)|[ \t\u00a0]+(?u:(?:товч\w*|дар(?:на|ах|ж|аад)?)\b))|"
+    + _FUNCTION_KEY + r"))))"
     r"(?(paren)\))(?=[.,!?]?(?:\s|$))"
 )
 
