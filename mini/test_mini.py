@@ -1,6 +1,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,27 @@ from train import PROMPTS, prepare, evaluate, condition_audio
 from voice import ids, check, RATE, save
 
 class Tests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("MINI_CHECK_TRAINER") == "1",
+                         "Requires the training dependencies installed by run.sh")
+    def test_trainer_cli_initializes_without_fit(self):
+        from lightning.pytorch import LightningDataModule, LightningModule
+        from lightning.pytorch.cli import LightningCLI
+
+        class Model(LightningModule):
+            pass
+
+        class Data(LightningDataModule):
+            pass
+
+        # Exercise the real parser and its instantiators before downloading data.
+        cli = LightningCLI(
+            Model, Data, run=False, seed_everything_default=42,
+            args=["--trainer.accelerator=cpu", "--trainer.logger=false",
+                  "--trainer.enable_checkpointing=false"],
+        )
+        self.assertIsInstance(cli.model, Model)
+        self.assertIsInstance(cli.datamodule, Data)
+
     def test_keep_better_aligned_take_only_after_all_checks(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
