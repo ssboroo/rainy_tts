@@ -11,6 +11,21 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_uv_channel_labels(self):
+        for raw, expected in (
+            ("UV суваг.", "юү ви суваг."),
+            ("UV-г сонгох", "юү вийг сонгох"),
+            ("UV1-ийг харуул.", "юү ви нэгийг харуул."),
+            ("UV2-г сонгоно уу", "юү ви хоёрыг сонгоно уу"),
+            ("UV1 болон UV2", "юү ви нэг болон юү ви хоёр"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+                self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for raw in ("UV02", "UV12", "UV1-г", "UV2-x", "SUV2", "uv1", "{UV}"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_preview_removes_dc_without_changing_sample_differences(self):
         engine = Mock()
         noise = np.random.default_rng(5).normal(0, .03, RATE)
