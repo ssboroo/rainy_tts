@@ -27,6 +27,7 @@ _COUNT = "тэг нэг хоёр гурван дөрвөн таван зурга
 _TENS = "тэг арав хорь гуч дөч тавь жар дал ная ер".split()
 _LINK = "тэг арван хорин гучин дөчин тавин жаран далан наян ерэн".split()
 _NAMES = {
+    "(=)": "тэнцүүгийн тэмдэг",
     "ASCII": "аски", "B-сплайн": "би сплайн",
     "CSV": "си эс ви",
     "DXF": "ди экс эф", "SVG": "эс ви жи", "BIM": "би ай эм",
@@ -184,6 +185,13 @@ def _expand(m):
 def prepare_speech(text):
     # Match raw key names before NFC can turn the Kelvin sign into K.
     text = _SHORTCUT.sub(_speak_shortcut, text)
+    text = re.sub(r"(?<!\S)SHIFT(?=\s+(?:товч\w*|болон)\b)", "шифт", text)
+    # Do not reinterpret arbitrary one-letter identifiers as axes.
+    def axes(match):
+        return " ба ".join(_LETTERS[c.lower()] for c in match[0].split(" ба "))
+
+    text = re.sub(r"(?<!\S)[XYZ](?: ба [XYZ])?(?=[ \t\u00a0]+тэнхлэг(?:ийн|ийг|т|ээр|ээс)?\b)",
+                  axes, text)
     text = _FILE_FILTER.sub(
         lambda m: "од цэг " + " ".join(_LETTERS[c] for c in m[1].lower()), text)
     # Single letters can also be IDs. Only read labeled components and

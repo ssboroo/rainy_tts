@@ -10,6 +10,24 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_axis_and_key_readings_require_context(self):
+        for raw, expected in (
+            ("X тэнхлэг.", "экс тэнхлэг."),
+            ("Y тэнхлэгт", "уай тэнхлэгт"),
+            ("Z тэнхлэгийн утга", "зэд тэнхлэгийн утга"),
+            ("X ба Y тэнхлэгийг сонгох", "экс ба уай тэнхлэгийг сонгох"),
+            ("SHIFT товч", "шифт товч"),
+            ("SHIFT болон хулгана", "шифт болон хулгана"),
+            ("SHIFT+X", "шифт нэмэх экс"),
+            ("Томьёо (=)", "томьёо тэнцүүгийн тэмдэг"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+        for raw in ("X", "X ба Y", "x тэнхлэг", "XX тэнхлэг", "X тэнхлэг2",
+                    "SHIFT2 товч", "SHIFT +", "%1 тэнхлэг", "X тэнхлэг %2"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_technical_labels_preserve_letter_order_and_boundaries(self):
         for raw, expected in (
             ("ASCII код.", "аски код."),
