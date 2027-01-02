@@ -50,6 +50,35 @@ class TestPreview(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 prepare_speech(raw)
 
+    def test_upload_labels(self):
+        for raw, expected in (
+            ("Зураг (GIF, WebP эсвэл TIFF).", "зураг, жи ай эф, вэб пи эсвэл ти ай эф эф."),
+            ("Формат (PNG болон JPEG)", "формат, пи эн жи болон жэй пэг"),
+            ("WebP файл 3MB-аас бага.", "вэб пи файл гурван мегабайтаас бага."),
+            ("8 ГБ-аас их", "найман гигабайтаас их"),
+            ("ID-ийн утга", "ай дийн утга"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), expected)
+                self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for bad in ("Зураг (GIF, {file})", "Зураг (WebP, GIF2)", "WebP.exe", "Гаралт GIF89a",
+                    "ID-ийн2", "5Mb-аас", "MB-аас", "4 MB/s-аас", "2 MB-аас2"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                prepare_speech(bad)
+
+    def test_developer_terms_are_whole_words(self):
+        for raw, expected in (
+            ("GraphQL-ийн URL", "граф кью элийн юү ар эл"),
+            ("GraphQL болон JavaScript", "граф кью эл болон жава скрипт"),
+            ("API шалгах", "эй пи ай шалгах"),
+            ("Hoppscotch-ийг нээ.", "хопскочийг нээ."),
+            ("Interceptor сонгох", "интерсептор сонгох"),
+        ):
+            self.assertEqual(prepare_speech(raw), expected)
+        for bad in ("API_KEY", "GraphQL-ийн2", "JavaScript.exe", "Hoppscotch%s"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_image_and_protocol_terms(self):
         for raw, expected in (
             ("JPEG зураг.", "жэй пэг зураг."),

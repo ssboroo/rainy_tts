@@ -26,6 +26,15 @@ _FINAL = "тэг нэг хоёр гурав дөрөв тав зургаа до�
 _COUNT = "тэг нэг хоёр гурван дөрвөн таван зургаан долоон найман есөн".split()
 _TENS = "тэг арав хорь гуч дөч тавь жар дал ная ер".split()
 _LINK = "тэг арван хорин гучин дөчин тавин жаран далан наян ерэн".split()
+_IMAGE_FORMATS = {
+    "JPEG": "жэй пэг", "PNG": "пи эн жи", "GIF": "жи ай эф",
+    "WebP": "вэб пи", "TIFF": "ти ай эф эф",
+}
+_FORMAT = "(?:" + "|".join(_IMAGE_FORMATS) + ")"
+_FORMAT_LIST = re.compile(
+    rf"(?<=\S)[ \t\u00a0]+\(({_FORMAT}(?:(?:, | эсвэл | болон ){_FORMAT})+)\)"
+    r"(?=[.,!?]?(?:\s|$))"
+)
 _NAMES = {
     "(=)": "тэнцүүгийн тэмдэг",
     "ASCII": "аски", "B-сплайн": "би сплайн",
@@ -34,9 +43,12 @@ _NAMES = {
     "Eye of GNOME": "ай ов гном", "Eye of GNOME-ийн": "ай ов гномын",
     "Eye of Gnome": "ай ов гном", "Eye of Gnome-ийн": "ай ов гномын",
     "GNOME": "гном", "GNOME-ийн": "гномын", "MIME": "майм", "Nautilus": "наутилус",
-    "JPEG": "жэй пэг", "PNG": "пи эн жи", "HTTPS": "эйч ти ти пи эс",
+    **_IMAGE_FORMATS, "HTTPS": "эйч ти ти пи эс",
     "HTTP": "эйч ти ти пи", "ID": "ай ди", "ID-г": "ай дийг", "libgtop": "либ жи топ",
-    "URL": "юү ар эл", "URI": "юү ар ай",
+    "ID-ийн": "ай дийн", "URL": "юү ар эл", "URI": "юү ар ай",
+    "API": "эй пи ай", "GraphQL": "граф кью эл", "GraphQL-ийн": "граф кью элийн",
+    "JavaScript": "жава скрипт", "Interceptor": "интерсептор",
+    "Hoppscotch": "хопскоч", "Hoppscotch-ийг": "хопскочийг",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",
     "Аравтын x зэрэг": "аравтын икс зэрэг",
@@ -96,6 +108,7 @@ _UNIT = {
 _BYTE_UNITS = ("KB", "MB", "GB", "КБ", "МБ", "ГБ")
 _BYTE_RATES = {unit + "/s": _UNIT[unit] for unit in _BYTE_UNITS}
 _UNIT.update(_BYTE_RATES)
+_UNIT.update({unit + "-аас": _UNIT[unit] + "аас" for unit in _BYTE_UNITS})
 _NAMES.update({unit + "-аар": _UNIT[unit] + "аар" for unit in _BYTE_UNITS})
 # Preserve unit spelling in the displayed text. Expand only after a quantity.
 for _symbols, _name, _endings in (
@@ -254,6 +267,8 @@ def prepare_speech(text):
     # parentheses untouched so unsupported strings still fail validation.
     text = re.sub(r"(?<=\S)[ \t\u00a0]+\(((?:[23]D )?[А-Яа-яЁёӨөҮү]+(?: [А-Яа-яЁёӨөҮү]+)*)\)"
                   r"(?=[.,!?]?(?:\s|$))", r", \1", text)
+    # Only unwrap complete lists of known formats. Keep the conjunction.
+    text = _FORMAT_LIST.sub(r", \1", text)
     for short, long in _NAMES.items():
         text = re.sub(r"(?<!\S)" + re.escape(short) + r"(?=(?:[.,!?]|\.\.\.|…)?(?:\s|$))", long, text)
     # Spaces between groups of digits can represent thousands or an identifier.
