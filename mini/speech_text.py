@@ -325,6 +325,54 @@ def shared_periodicity(previews, hop=256):
     return float(2 * cross / (hop * count * (count - 1)))
 
 
+def compare_prompt_repeats(pairs):
+    """Compare two distinct equal-length prompts over independent render pairs.
+
+    Each item contains (A, B) mono float arrays at RATE, one fresh draw
+    per prompt. Compare both assignments across draws without using clip
+    length or absolute volume as a label. Scores share draws, so comparisons
+    are dependent. A repeatable buzz can match too. Report periodicity
+    alongside the counts and listen before judging pronunciation.
+    """
+    from itertools import combinations
+
+    seen = set()
+
+    def spectrum(samples):
+        x = np.asarray(samples, dtype=np.float64)
+        check_render(x)
+        if np.max(np.abs(x)) > 1:
+            raise ValueError("Expected normalized PCM")
+        digest = sha256(x.tobytes()).digest()
+        if digest in seen:
+            raise ValueError("Duplicate audio in independent draws")
+        seen.add(digest)
+        # Pool power into 32 bands up to 5512.5 Hz and eight time bins.
+        # Discard DC and phase. The square roots have unit vector norm.
+        frames = np.lib.stride_tricks.sliding_window_view(x - x.mean(), 512)[::256]
+        power = np.abs(np.fft.rfft(frames * np.hanning(512))[:, 1:129]) ** 2
+        bands = power.reshape(len(frames), 32, 4).sum(axis=2)
+        bins = np.array([part.mean(axis=0) for part in np.array_split(bands, 8)])
+        if bins.sum() <= 0:
+            raise ValueError("No energy in comparison bands")
+        return np.sqrt(bins / bins.sum()).ravel()
+
+    differences = [spectrum(a) - spectrum(b) for a, b in pairs]
+    if len(differences) < 2:
+        raise ValueError("Need at least two independent pairs")
+    matched = swapped = tied = 0
+    for first, second in combinations(differences, 2):
+        # Sum of same-prompt cosines minus the swapped assignment.
+        margin = np.dot(first, second)
+        if margin > 1e-8:
+            matched += 1
+        elif margin < -1e-8:
+            swapped += 1
+        else:
+            tied += 1
+    return {"matched": matched, "swapped": swapped, "tied": tied}
+
+
 def preview_periodic_residual(calibration, held_out):
     """A/B diagnostic for a phase-locked buzz. Never used by render().
 

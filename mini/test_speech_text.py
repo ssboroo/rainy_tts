@@ -7,11 +7,30 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from speech_text import calibrate_slowdown, prepare_speech, check_render, render, shared_periodicity
-from speech_text import preview_periodic_residual
+from speech_text import compare_prompt_repeats, preview_periodic_residual
 from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_compare_repeats_by_sound_order(self):
+        # Same total spectrum, different order, gain and duration.
+        def tones(reverse, frames, gain):
+            t = np.arange(frames) / RATE
+            parts = [np.sin(2*np.pi*f*t) for f in (210, 1300)]
+            return gain * np.concatenate(parts[::-1] if reverse else parts)
+
+        a, b = tones(False, 5000, .1), tones(True, 5000, .3)
+        c, d = tones(False, 6200, .3), tones(True, 6200, .1)
+        e, f = tones(True, 5700, .2), tones(False, 5700, .2)
+        self.assertEqual(compare_prompt_repeats([(a, b), (c, d), (e, f)]),
+                         {"matched": 1, "swapped": 2, "tied": 0})
+        self.assertEqual(compare_prompt_repeats([(a, 2*a), (c, d)]),
+                         {"matched": 0, "swapped": 0, "tied": 1})
+        for bad in ([], [(a, b)], [(a, b), (a.copy(), d)],
+                    [(a, b), (c, 20*d)], [(a, b), (c, np.zeros_like(d))]):
+            with self.assertRaises(ValueError):
+                compare_prompt_repeats(bad)
+
     def test_browser_labels_and_byte_rates(self):
         for raw, spoken in (
             ("URL оруулна уу.", "юү ар эл оруулна уу."),
