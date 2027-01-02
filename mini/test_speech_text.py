@@ -13,6 +13,20 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_settings_labels_are_spoken_as_text_only(self):
+        for label, spoken in [
+            ("BookStack сонгох", "букстэк сонгох"),
+            ("“Guest” хэрэглэгч", "гэст хэрэглэгч"),
+            ("HTML-ийн head хэсэг", "эйч ти эм элийн хэд хэсэг"),
+            ("<head> хэсэг", "хэд таг хэсэг"),
+            ("Эхлэл. <br> Төгсгөл.", "эхлэл. төгсгөл."),
+        ]:
+            self.assertEqual(prepare_speech(label), spoken)
+        for label in ("Текст <br> үргэлжлэл", "Текст <br id='a'>", "<body> хэсэг",
+                      "BookStack.exe", "head хэсэг", ":address хаяг"):
+            with self.assertRaises(ValueError):
+                prepare_speech(label)
+
     def test_task_number_is_an_identifier_not_a_count(self):
         self.assertEqual(prepare_speech("№27 даалгаврыг сонгох"),
                          "хорин долоо дугаартай даалгаврыг сонгох")

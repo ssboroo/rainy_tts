@@ -104,6 +104,9 @@ _NAMES = {
     "Penpot": "пенпот", "Penpot-ийн": "пенпотын", "PDF": "пи ди эф",
     "Git": "гит", "Gitea": "гитеа", "Gitea-аас": "гитеагаас",
     "Kanboard": "канборд",
+    "BookStack": "букстэк", "“Guest”": "гэст", '"Guest"': "гэст",
+    "HTML-ийн head": "эйч ти эм элийн хэд", "HTML": "эйч ти эм эл",
+    "HTML-ийн": "эйч ти эм элийн", "<head>": "хэд таг",
     "Syncthing": "синктинг", "Syncthing-ийн": "синктингийн",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",
@@ -292,6 +295,9 @@ def _expand(m):
 
 
 def prepare_speech(text):
+    # A literal break between complete sentences already has a spoken
+    # pause. Do not strip arbitrary tags or join separate word fragments.
+    text = re.sub(r"(?<=[.!?])[ \u00a0]+<br>[ \u00a0]+(?=[А-Яа-яЁёӨөҮү])", " ", text)
     # Match raw key names before NFC can turn the Kelvin sign into K.
     text = _SHORTCUT.sub(_speak_shortcut, text)
     text = re.sub(r"(?<!\S)SHIFT(?=\s+(?:товч\w*|болон)\b)", "шифт", text)
