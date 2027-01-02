@@ -67,6 +67,20 @@ class TestPreview(unittest.TestCase):
             with self.subTest(raw=bad), self.assertRaises(ValueError):
                 prepare_speech(bad)
 
+    def test_window_manager_labels(self):
+        for label, expected in (
+            ("Цонхны ID-г шалгах", "цонхны ай дийг шалгах"),
+            ("X дэлгэц сонгох", "экс дэлгэц сонгох"),
+            ("Metacity нээх", "метасити нээх"),
+            ("Metacity-гаар солих", "метаситигаар солих"),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(prepare_speech(label), expected)
+        for raw in ("ID-г2", "ID-г %s", "X дэлгэц2", "X дугаар", "Metacity.exe",
+                    "Metacity-гаар2", "Metacity2", "metacity", "Metacity %ld"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                prepare_speech(raw)
+
     def test_spoken_system_labels(self):
         for raw, expected in (
             ("Шинэ ID шалга.", "шинэ ай ди шалга."),
