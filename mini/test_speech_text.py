@@ -13,6 +13,75 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_embedding_audit_uses_gather_and_local_seed(self):
+        import importlib.util
+        if any(importlib.util.find_spec(name) is None for name in ("torch", "onnx")):
+            self.skipTest("Offline embedding inspection needs torch and onnx")
+        import torch
+        import onnx
+        from onnx import helper, numpy_helper, TensorProto
+        from voice import ALPHABET
+        from speech_text import decay_only_symbols
+
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(7)
+            encoder = torch.nn.Embedding(len(ALPHABET) + 12, 8, device="cpu")
+            torch.nn.init.normal_(encoder.weight, 0., 8 ** -.5)
+            table = encoder.weight.detach().numpy()
+        table *= np.float32(.99)
+        table[ALPHABET.index("ө")] += .05
+        graph = helper.make_graph(
+            [helper.make_node("Gather", ["lookup", "input"], ["out"])], "test",
+            [helper.make_tensor_value_info("input", TensorProto.INT64, [1])],
+            [helper.make_tensor_value_info("out", TensorProto.FLOAT, [1, 8])],
+            [numpy_helper.from_array(table, "lookup")])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.onnx"
+            onnx.save(helper.make_model(graph), str(path))
+            args = dict(steps=1, learning_rate=.1, weight_decay=.1)
+            state = torch.get_rng_state()
+            self.assertEqual(decay_only_symbols(path, seed=7, **args), set(ALPHABET) - {"ө"})
+            self.assertTrue(torch.equal(state, torch.get_rng_state()))
+            with self.assertRaisesRegex(ValueError, "control"):
+                decay_only_symbols(path, seed=8, **args)
+
+    def test_guard_after_spoken_expansion(self):
+        engine = Mock()
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "guard.wav"
+            for text, symbol in [("Цонх нээх үү?", "?"), ("Хамт явъя.", "ъ"),
+                                 ("УБ", "л"), ("3 ном", "в")]:
+                with self.subTest(text=text), self.assertRaisesRegex(ValueError, "embedding"):
+                    render(engine, text, wav, unverified_symbols={symbol})
+                self.assertFalse(wav.exists())
+            engine.run.assert_not_called()
+
+    def test_decay_control_requires_all_unused_rows(self):
+        from speech_text import _decay_only
+        from voice import ALPHABET
+        rng = np.random.default_rng(5)
+        initial = rng.standard_normal((len(ALPHABET) + 8, 4), dtype=np.float32)
+        observed = initial * np.float32(.99) * np.float32(.99)
+        observed[:len(ALPHABET)] += .01
+        idx = ALPHABET.index("ү")
+        observed[idx] = initial[idx] * np.float32(.99) * np.float32(.99)
+        self.assertEqual(_decay_only(initial, observed, 2, .99), {"ү"})
+        for steps in (1, 3):
+            with self.assertRaisesRegex(ValueError, "control"):
+                _decay_only(initial, observed, steps, .99)
+        observed[-1, 0] += .001
+        with self.assertRaisesRegex(ValueError, "control"):
+            _decay_only(initial, observed, 2, .99)
+
+    def test_repository_labels(self):
+        for text, expected in [("Git салаа", "гит салаа"),
+                               ("Gitea-аас авах", "гитеагаас авах"),
+                               ("Gitea нээх", "гитеа нээх")]:
+            self.assertEqual(prepare_speech(text), expected)
+        for bad in ("GitHub", "Git.exe", "_Sidebar", "Git%s"):
+            with self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_match_preview_levels_attenuates_only_louder_copy(self):
         rng = np.random.default_rng(41)
         quiet = rng.integers(-800, 801, RATE, dtype="<i2")

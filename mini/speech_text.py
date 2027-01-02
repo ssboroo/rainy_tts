@@ -9,7 +9,59 @@ from pathlib import Path
 
 import numpy as np
 
-from voice import RATE, check, normalize, synth
+from voice import ALPHABET, RATE, check, normalize, synth
+
+
+def _decay_only(initial, observed, steps, multiplier):
+    """Require a bit-for-bit control match before flagging unchanged rows."""
+    if (initial.ndim != 2 or initial.shape != observed.shape or not initial.shape[1]
+            or initial.shape[0] < len(ALPHABET) + 8
+            or any(a.dtype != np.float32 or not np.isfinite(a).all()
+                   for a in (initial, observed))):
+        raise ValueError("Invalid embedding tables")
+    if type(steps) is not int or steps < 1 or not 0 < multiplier < 1:
+        raise ValueError("Invalid decay schedule")
+    expected = initial.copy()
+    factor = np.float32(multiplier)
+    if not 0 < factor < 1:
+        raise ValueError("Unrepresentable decay")
+    # One rounding per update. A single power changes the control rows.
+    for _ in range(steps):
+        expected *= factor
+    same = np.all(expected == observed, axis=1)
+    if not same[len(ALPHABET):].all() or not np.all(np.any(expected != 0, axis=1)):
+        raise ValueError("Unused embedding control mismatch")
+    return frozenset(c for i, c in enumerate(ALPHABET) if same[i])
+
+
+def decay_only_symbols(path, *, seed, steps, learning_rate, weight_decay):
+    """Offline audit of a float Piper export using the bundled alphabet.
+
+    Assumes a fresh CPU-initialized text encoder and constant AdamW decay.
+    Count generator updates only. A match shows no detectable learned
+    change in that row. A mismatch is not evidence of correct pronunciation.
+    """
+    import onnx
+    import torch
+
+    if not (0 < learning_rate < 1 and 0 < weight_decay < 1):
+        raise ValueError("Expected positive AdamW settings below one")
+    graph = onnx.load(str(path), load_external_data=False).graph
+    keys = [n.input[0] for n in graph.node if n.op_type == "Gather" and not n.domain
+            and len(n.input) == 2 and n.input[1] == "input"
+            and all(a.name != "axis" or a.i == 0 for a in n.attribute)]
+    weights = [w for w in graph.initializer if w.name in keys]
+    if (len(keys) != 1 or len(weights) != 1 or len(weights[0].dims) != 2
+            or min(weights[0].dims) < 1
+            or weights[0].external_data or weights[0].data_type != onnx.TensorProto.FLOAT):
+        raise ValueError("Expected one inline float text embedding")
+    table = onnx.numpy_helper.to_array(weights[0])
+    # Reproduce both draws without advancing any global RNG.
+    rng = torch.Generator(device="cpu").manual_seed(seed)
+    initial = torch.empty(table.shape, dtype=torch.float32, device="cpu")
+    initial.normal_(generator=rng)
+    initial.normal_(0., table.shape[1] ** -.5, generator=rng)
+    return _decay_only(initial.numpy(), table, steps, 1 - learning_rate * weight_decay)
 
 
 def session(path, *, threads=2):
@@ -50,6 +102,7 @@ _NAMES = {
     "JavaScript": "жава скрипт", "Interceptor": "интерсептор",
     "Hoppscotch": "хопскоч", "Hoppscotch-ийг": "хопскочийг",
     "Penpot": "пенпот", "Penpot-ийн": "пенпотын", "PDF": "пи ди эф",
+    "Git": "гит", "Gitea": "гитеа", "Gitea-аас": "гитеагаас",
     "Syncthing": "синктинг", "Syncthing-ийн": "синктингийн",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",
@@ -488,9 +541,11 @@ class _PreviewPace:
         return self.engine.run(outputs, {**inputs, "scales": scales})
 
 
-def render(engine, text, output, *, length_scale=1.0):
+def render(engine, text, output, *, length_scale=1.0, unverified_symbols=()):
     """Keep a failed preview from overwriting a good file."""
     spoken = prepare_speech(text)
+    if not set(spoken).isdisjoint(unverified_symbols):
+        raise ValueError("Unverified embedding in spoken text")
     preview = _PreviewPace(engine, length_scale)
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "preview.wav"
