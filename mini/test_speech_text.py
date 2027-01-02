@@ -13,6 +13,12 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_board_name(self):
+        self.assertEqual(prepare_speech("Kanboard шалгах"), "канборд шалгах")
+        for text in ("Kanboard.exe", "KanboardX", "Kanboard %d"):
+            with self.assertRaises(ValueError):
+                prepare_speech(text)
+
     def test_embedding_audit_uses_gather_and_local_seed(self):
         import importlib.util
         if any(importlib.util.find_spec(name) is None for name in ("torch", "onnx")):

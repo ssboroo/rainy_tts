@@ -103,6 +103,7 @@ _NAMES = {
     "Hoppscotch": "хопскоч", "Hoppscotch-ийг": "хопскочийг",
     "Penpot": "пенпот", "Penpot-ийн": "пенпотын", "PDF": "пи ди эф",
     "Git": "гит", "Gitea": "гитеа", "Gitea-аас": "гитеагаас",
+    "Kanboard": "канборд",
     "Syncthing": "синктинг", "Syncthing-ийн": "синктингийн",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",
