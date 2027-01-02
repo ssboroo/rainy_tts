@@ -333,6 +333,11 @@ def prepare_speech(text):
     # Spaces between groups of digits can represent thousands or an identifier.
     if re.search(r"\d\s+\d", text):
         raise ValueError("Spell out grouped digits")
+    # Read only a resolved task identifier. Never turn a placeholder or
+    # a zero-prefixed code into an ordinary quantity.
+    text = re.sub(r"(?<!\S)№[ \t\u00a0]*([1-9][0-9]{0,5})"
+                  r"(?=[ \t\u00a0]+даалгав(?:ар|рыг|рын|арт|раас|раар)\b)",
+                  lambda m: _words(int(m[1])) + " дугаартай", text)
     return normalize(_NUMBER.sub(_expand, text))
 
 

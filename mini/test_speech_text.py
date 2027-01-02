@@ -13,6 +13,17 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_task_number_is_an_identifier_not_a_count(self):
+        self.assertEqual(prepare_speech("№27 даалгаврыг сонгох"),
+                         "хорин долоо дугаартай даалгаврыг сонгох")
+        self.assertEqual(prepare_speech("№ 35 даалгавар"),
+                         "гучин тав дугаартай даалгавар")
+        for label in ("№%d", "№01", "№1.2", "№1-3", "№2 300", "№+4", "№2А"):
+            with self.assertRaises(ValueError):
+                prepare_speech(label + " даалгавар")
+        with self.assertRaises(ValueError):
+            prepare_speech("№27 файл")
+
     def test_board_name(self):
         self.assertEqual(prepare_speech("Kanboard шалгах"), "канборд шалгах")
         for text in ("Kanboard.exe", "KanboardX", "Kanboard %d"):
