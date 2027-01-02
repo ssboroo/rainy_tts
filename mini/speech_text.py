@@ -104,6 +104,9 @@ _NAMES = {
     "Penpot": "пенпот", "Penpot-ийн": "пенпотын", "PDF": "пи ди эф",
     "Git": "гит", "Gitea": "гитеа", "Gitea-аас": "гитеагаас",
     "Kanboard": "канборд",
+    "PHP": "пи эйч пи", "php.ini": "пи эйч пи цэг ай эн ай",
+    "IP": "ай пи", "JSON": "жэй сон", "ISSN": "ай эс эс эн",
+    "ISBN-10": "ай эс би эн арав", "ISBN-13": "ай эс би эн арван гурав",
     "BookStack": "букстэк", "“Guest”": "гэст", '"Guest"': "гэст",
     "HTML-ийн head": "эйч ти эм элийн хэд", "HTML": "эйч ти эм эл",
     "HTML-ийн": "эйч ти эм элийн", "<head>": "хэд таг",
@@ -319,10 +322,14 @@ def prepare_speech(text):
     text = re.sub(r"(?<!\S)OK(?=[ \t\u00a0]+дар(?:на|ах|ж|аад)?\b)", "оу кэй", text)
     text = re.sub(r"(?<!\S)X(?=[ \t\u00a0]+(?:системд|цонхны|серверийн|дэлгэц)\b)", "экс", text)
     text = re.sub(r"(?<!\S)root(?=[ \t\u00a0]+хэрэглэгчийн\b)", "рүүт", text)
+    # Read the literal itself. A null value need not be an empty string.
+    literals = {"true": "трүү", "false": "фолс", "null": "налл"}
+    text = re.sub(r"(?<!\S)(true|false|null)(?=[ \u00a0]+байх[ \u00a0]+ёстой\b)",
+                  lambda m: literals[m[1]], text)
     asides = {"GROUP BY": "групп бай", "ZIP": "зип", "TAR.GZ": "тар цэг жи зэд",
               ".penpot": "цэг пенпот", ".svg + .json": "цэг эс ви жи нэмэх цэг жэй сон",
               "KiB/s": "секундэд кибибайт",
-              "RSS": "ар эс эс", "nice утга": "найс утга"}
+              "RSS": "ар эс эс", "nice утга": "найс утга", "ISIN": "ай эс ай эн"}
     for base in (2, 8, 10, 16):
         asides[f"суурь {base}"] = "суурь " + _words(base)
     for label, spoken in asides.items():

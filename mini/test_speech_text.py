@@ -13,6 +13,26 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_validation_labels_and_values(self):
+        for label, spoken in [
+            ("PHP шалгах", "пи эйч пи шалгах"),
+            ("php.ini файл", "пи эйч пи цэг ай эн ай файл"),
+            ("JSON төрөл", "жэй сон төрөл"),
+            ("IP хаяг", "ай пи хаяг"),
+            ("ISBN-10 ба ISBN-13", "ай эс би эн арав ба ай эс би эн арван гурав"),
+            ("ISSN шалгах", "ай эс эс эн шалгах"),
+            ("Дугаар (ISIN)", "дугаар, ай эс ай эн"),
+            ("Талбар true байх ёстой", "талбар трүү байх ёстой"),
+            ("Талбар false байх ёстой", "талбар фолс байх ёстой"),
+            ("Талбар null байх ёстой", "талбар налл байх ёстой"),
+        ]:
+            self.assertEqual(prepare_speech(label), spoken)
+            self.assertEqual(ids(prepare_speech(label)), ids(spoken))
+        for label in ("{{ value }} байх ёстой", "php.ini.bak файл", "ISBN-11",
+                      "JSONP төрөл", "true файл", "null.exe", "false_1 байх ёстой"):
+            with self.assertRaises(ValueError):
+                prepare_speech(label)
+
     def test_settings_labels_are_spoken_as_text_only(self):
         for label, spoken in [
             ("BookStack сонгох", "букстэк сонгох"),
