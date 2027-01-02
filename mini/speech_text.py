@@ -49,6 +49,8 @@ _NAMES = {
     "API": "эй пи ай", "GraphQL": "граф кью эл", "GraphQL-ийн": "граф кью элийн",
     "JavaScript": "жава скрипт", "Interceptor": "интерсептор",
     "Hoppscotch": "хопскоч", "Hoppscotch-ийг": "хопскочийг",
+    "Penpot": "пенпот", "Penpot-ийн": "пенпотын", "PDF": "пи ди эф",
+    "Syncthing": "синктинг", "Syncthing-ийн": "синктингийн",
     # Only expand variables inside a complete mathematical expression.
     "e тооны x зэрэг": "е тооны икс зэрэг",
     "Аравтын x зэрэг": "аравтын икс зэрэг",
@@ -97,6 +99,7 @@ _UNIT = {
     "%-д": "хувьд", "%-иар": "хувиар", "%-ийн": "хувийн", "%-аас": "хувиас",
     # Match byte units case-sensitively to avoid confusing bytes with bits.
     "КБ": "килобайт", "KB": "килобайт",
+    "KiB": "кибибайт",
     "МБ": "мегабайт", "MB": "мегабайт",
     "ГБ": "гигабайт", "GB": "гигабайт",
     "px": "пиксел", "pt": "пункт", "dpi": "ди пи ай",
@@ -105,7 +108,7 @@ _UNIT = {
     "Pa": "паскаль", "kPa": "килопаскаль", "MPa": "мегапаскаль", "GPa": "гигапаскаль",
 }
 # Accept explicit bytes per second, never bit rates or an arbitrary divisor.
-_BYTE_UNITS = ("KB", "MB", "GB", "КБ", "МБ", "ГБ")
+_BYTE_UNITS = ("KB", "KiB", "MB", "GB", "КБ", "МБ", "ГБ")
 _BYTE_RATES = {unit + "/s": _UNIT[unit] for unit in _BYTE_UNITS}
 _UNIT.update(_BYTE_RATES)
 _UNIT.update({unit + "-аас": _UNIT[unit] + "аас" for unit in _BYTE_UNITS})
@@ -257,6 +260,8 @@ def prepare_speech(text):
     text = re.sub(r"(?<!\S)X(?=[ \t\u00a0]+(?:системд|цонхны|серверийн|дэлгэц)\b)", "экс", text)
     text = re.sub(r"(?<!\S)root(?=[ \t\u00a0]+хэрэглэгчийн\b)", "рүүт", text)
     asides = {"GROUP BY": "групп бай", "ZIP": "зип", "TAR.GZ": "тар цэг жи зэд",
+              ".penpot": "цэг пенпот", ".svg + .json": "цэг эс ви жи нэмэх цэг жэй сон",
+              "KiB/s": "секундэд кибибайт",
               "RSS": "ар эс эс", "nice утга": "найс утга"}
     for base in (2, 8, 10, 16):
         asides[f"суурь {base}"] = "суурь " + _words(base)

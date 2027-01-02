@@ -71,6 +71,25 @@ class TestPreview(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 prepare_speech(raw)
 
+    def test_document_and_sync_labels(self):
+        for raw, spoken in (
+            ("Penpot-ийн цэс", "пенпотын цэс"),
+            ("Penpot зураг (.penpot)", "пенпот зураг, цэг пенпот"),
+            ("Зураг (.svg + .json)", "зураг, цэг эс ви жи нэмэх цэг жэй сон"),
+            ("PDF хуулбар", "пи ди эф хуулбар"),
+            ("Syncthing-ийн цонх", "синктингийн цонх"),
+            ("Syncthing нээх", "синктинг нээх"),
+            ("Дамжуулах хурд (KiB/s)", "дамжуулах хурд, секундэд кибибайт"),
+            ("3 KiB/s", "секундэд гурван кибибайт"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(prepare_speech(raw), spoken)
+                self.assertEqual(ids(prepare_speech(raw)), ids(spoken))
+        for bad in ("Penpot2", "Syncthing.exe", "PDF%s", "PDF-г", "3 Kib/s",
+                    "Хурд (KiB/min)", "Файл (.svg - .json)", "a.penpot", "(.penpot)"):
+            with self.subTest(raw=bad), self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_upload_labels(self):
         for raw, expected in (
             ("Зураг (GIF, WebP эсвэл TIFF).", "зураг, жи ай эф, вэб пи эсвэл ти ай эф эф."),
