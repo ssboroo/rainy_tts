@@ -13,6 +13,20 @@ from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_spreadsheet_labels_are_not_formula_inputs(self):
+        for raw, expected in [
+            ("SUMIF: муж шалгах", "сам иф, муж шалгах"),
+            ("SUMIF: муж (sum_range) сонго", "сам иф, муж, сам доогуур зураас рэнж сонго"),
+            ("SUMIF: нийлбэрийн муж (sum_range).",
+             "сам иф, нийлбэрийн муж, сам доогуур зураас рэнж."),
+        ]:
+            self.assertEqual(prepare_speech(raw), expected)
+            self.assertEqual(ids(prepare_speech(raw)), ids(expected))
+        for bad in ("=SUMIF(A1)", "SUMIFS: муж", "SUMIF: (sum_range2)",
+                    "SUMIF: {sum_range}", "Файл (sum_range)", "SUMIF: (sum_range.exe)"):
+            with self.assertRaises(ValueError):
+                prepare_speech(bad)
+
     def test_validation_labels_and_values(self):
         for label, spoken in [
             ("PHP шалгах", "пи эйч пи шалгах"),

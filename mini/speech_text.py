@@ -298,6 +298,11 @@ def _expand(m):
 
 
 def prepare_speech(text):
+    # Only a labeled diagnostic, never a formula or arbitrary identifier.
+    if re.match(r"^SUMIF:[ \u00a0]+[А-Яа-яЁёӨөҮү]", text):
+        text = text.replace("SUMIF:", "сам иф:", 1)
+        text = re.sub(r"\bмуж[ \u00a0]+\(sum_range\)(?=[ \u00a0]+[А-Яа-яЁёӨөҮү]|[.!?]?$)",
+                      "муж, сам доогуур зураас рэнж", text)
     # A literal break between complete sentences already has a spoken
     # pause. Do not strip arbitrary tags or join separate word fragments.
     text = re.sub(r"(?<=[.!?])[ \u00a0]+<br>[ \u00a0]+(?=[А-Яа-яЁёӨөҮү])", " ", text)
