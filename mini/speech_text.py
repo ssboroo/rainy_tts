@@ -305,6 +305,30 @@ def check_render(samples, hop=256):
     return float(similarity)
 
 
+def match_preview_levels(first, second):
+    """Return two attenuated-only PCM16 copies for a listening comparison.
+
+    Inputs are unmodified mono PCM16 at RATE for the same phrase. Compare
+    DC-free whole-clip RMS, not perceptual loudness. Retain the original
+    signals for measurement because pauses and noise affect this estimate.
+    """
+    pair = [np.asarray(x) for x in (first, second)]
+    for pcm in pair:
+        if pcm.dtype != np.dtype("<i2") or pcm.ndim != 1:
+            raise ValueError("Expected mono PCM16")
+        check_render(pcm / 32768.)
+    levels = [pcm.std() for pcm in pair]
+    target = min(levels)
+    copies = []
+    for pcm, level in zip(pair, levels):
+        # Validate before and after rounding. Never boost the quieter file
+        # or let attenuation hide an overload in the original.
+        copy = np.rint(pcm * (target / level)).astype("<i2")
+        check_render(copy / 32768.)
+        copies.append(copy)
+    return tuple(copies)
+
+
 def shared_periodicity(previews, hop=256):
     """Measure phase-aligned repetition across distinct, untrimmed prompts.
 

@@ -8,10 +8,31 @@ import numpy as np
 
 from speech_text import calibrate_slowdown, prepare_speech, check_render, render, shared_periodicity
 from speech_text import compare_prompt_repeats, preview_periodic_residual
+from speech_text import match_preview_levels
 from voice import RATE, ids, normalize
 
 
 class TestPreview(unittest.TestCase):
+    def test_match_preview_levels_attenuates_only_louder_copy(self):
+        rng = np.random.default_rng(41)
+        quiet = rng.integers(-800, 801, RATE, dtype="<i2")
+        loud = rng.integers(-4000, 4001, RATE * 2, dtype="<i2")
+        before = loud.copy()
+        for pair in ((loud, quiet), (quiet, loud)):
+            a, b = match_preview_levels(*pair)
+            self.assertAlmostEqual(a.std(), b.std(), delta=.5)
+            for original, copy in zip(pair, (a, b)):
+                self.assertEqual(copy.dtype, original.dtype)
+                self.assertFalse(np.shares_memory(copy, original))
+                self.assertTrue(np.all(np.abs(copy) <= np.abs(original)))
+                if original is quiet:
+                    np.testing.assert_array_equal(copy, quiet)
+        np.testing.assert_array_equal(before, loud)
+        loud[120:128] = 32767
+        for bad in (loud, quiet.astype(float), quiet[:, None], np.zeros_like(quiet)):
+            with self.assertRaises(ValueError):
+                match_preview_levels(quiet, bad)
+
     def test_compare_repeats_by_sound_order(self):
         # Same total spectrum, different order, gain and duration.
         def tones(reverse, frames, gain):
